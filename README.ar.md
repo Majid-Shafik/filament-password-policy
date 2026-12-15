@@ -3,9 +3,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 [![PHP](https://img.shields.io/badge/PHP-8.3%2B-777BB4?style=flat-square)](https://php.net)
 [![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013-FF2D20?style=flat-square)](https://laravel.com)
-[![Filament](https://img.shields.io/badge/Filament-5.x-F59E0B?style=flat-square)](https://filamentphp.com)
+[![Filament](https://img.shields.io/badge/Filament-4.x%20%7C%205.x-F59E0B?style=flat-square)](https://filamentphp.com)
 
-باقة مستقلة وخفيفة وقابلة لإعادة الاستخدام لإدارة **سياسات كلمات المرور** مركزيًا في أنظمة **Filament 5** و**Laravel 12/13** من تطوير **Majid Shafik**، مع دعم كامل للغتين **العربية والإنجليزية** واتجاهي **RTL وLTR** وتعدد اللوحات والـ Guards واستثناء حسابات الهوية المركزية (SSO).
+باقة مستقلة وخفيفة وقابلة لإعادة الاستخدام لإدارة **سياسات كلمات المرور** مركزيًا في أنظمة **Filament 4/5** و**Laravel 12/13** من تطوير **Majid Shafik**، مع دعم كامل للغتين **العربية والإنجليزية** واتجاهي **RTL وLTR** وتعدد اللوحات والـ Guards واستثناء حسابات الهوية المركزية (SSO).
 
 > **النسخة الإنجليزية:** [README.md](README.md) | **دليل الربط التفاعلي بالعربية:** [docs/guide-ar.html](docs/guide-ar.html)
 
@@ -31,7 +31,7 @@
 
 - PHP `^8.3`
 - Laravel `^12.0` أو `^13.0`
-- Filament `^5.0`
+- Filament `^4.0` أو `^5.0`
 
 ---
 

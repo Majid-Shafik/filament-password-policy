@@ -9,6 +9,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Livewire\Mechanisms\ComponentRegistry;
 use MajidShafik\FilamentPasswordPolicy\Pages\ForcePasswordChangePage;
 use MajidShafik\FilamentPasswordPolicy\PasswordPolicyPlugin;
 use MajidShafik\FilamentPasswordPolicy\Services\PasswordPolicyService;
@@ -152,7 +153,6 @@ class EnsurePasswordIsChanged
             return false;
         }
 
-        $finder = app('livewire.finder');
         $allowedClasses = array_values(array_unique([
             $forcePageClass,
             ForcePasswordChangePage::class,
@@ -161,7 +161,7 @@ class EnsurePasswordIsChanged
 
         $allowedNames = array_values(array_filter([
             ...$allowedClasses,
-            ...array_map(static fn (string $class): ?string => $finder->normalizeName($class), $allowedClasses),
+            ...array_map(fn (string $class): ?string => $this->normalizeLivewireComponentName($class), $allowedClasses),
             'filament-language-switch',
             ...(array) config('filament-password-policy.force_change.allowed_livewire_components', []),
         ]));
@@ -175,8 +175,8 @@ class EnsurePasswordIsChanged
                 return false;
             }
 
-            $normalized = $finder->normalizeName($name);
-            $resolvedClass = $finder->resolveClassComponentClassName($name);
+            $normalized = $this->normalizeLivewireComponentName($name);
+            $resolvedClass = $this->resolveLivewireComponentClass($name);
 
             $isAllowed = in_array($name, $allowedNames, true)
                 || ($normalized !== null && in_array($normalized, $allowedNames, true))
@@ -188,6 +188,38 @@ class EnsurePasswordIsChanged
         }
 
         return true;
+    }
+
+    protected function normalizeLivewireComponentName(string $nameOrClass): ?string
+    {
+        try {
+            if (app()->bound('livewire.finder')) {
+                return app('livewire.finder')->normalizeName($nameOrClass);
+            }
+
+            if (app()->bound(ComponentRegistry::class)) {
+                return app(ComponentRegistry::class)->getName($nameOrClass);
+            }
+        } catch (Throwable) {
+        }
+
+        return null;
+    }
+
+    protected function resolveLivewireComponentClass(string $name): ?string
+    {
+        try {
+            if (app()->bound('livewire.finder')) {
+                return app('livewire.finder')->resolveClassComponentClassName($name);
+            }
+
+            if (app()->bound(ComponentRegistry::class)) {
+                return app(ComponentRegistry::class)->getClass($name);
+            }
+        } catch (Throwable) {
+        }
+
+        return null;
     }
 
     protected function resolveGuardName(): string

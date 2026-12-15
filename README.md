@@ -3,9 +3,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 [![PHP](https://img.shields.io/badge/PHP-8.3%2B-777BB4?style=flat-square)](https://php.net)
 [![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013-FF2D20?style=flat-square)](https://laravel.com)
-[![Filament](https://img.shields.io/badge/Filament-5.x-F59E0B?style=flat-square)](https://filamentphp.com)
+[![Filament](https://img.shields.io/badge/Filament-4.x%20%7C%205.x-F59E0B?style=flat-square)](https://filamentphp.com)
 
-A unified, lightweight, and extensible **Password Policy Management** plugin for **Filament 5** and **Laravel 12/13** by **Majid Shafik** — supporting **Arabic & English**, **RTL & LTR**, multi-panel / multi-guard architectures, external SSO account exclusion, and zero-bloat integration into existing `UserResource` implementations.
+A unified, lightweight, and extensible **Password Policy Management** plugin for **Filament 4/5** and **Laravel 12/13** by **Majid Shafik** — supporting **Arabic & English**, **RTL & LTR**, multi-panel / multi-guard architectures, external SSO account exclusion, and zero-bloat integration into existing `UserResource` implementations.
 
 > **Read this guide in Arabic:** [README.ar.md](README.ar.md) | [Interactive Arabic HTML Guide](docs/guide-ar.html)
 
@@ -44,7 +44,7 @@ A unified, lightweight, and extensible **Password Policy Management** plugin for
 
 - PHP `^8.3`
 - Laravel `^12.0` or `^13.0`
-- Filament `^5.0`
+- Filament `^4.0` or `^5.0`
 
 ---
 

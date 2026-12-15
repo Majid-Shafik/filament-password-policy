@@ -2,6 +2,11 @@
 
 All notable changes to `majid-shafik/filament-password-policy` will be documented in this file.
 
+## v1.0.1 - 2026-12-15
+
+### Added
+- Support for both **Filament 4** (Livewire 3) and **Filament 5** (Livewire 4) via `"filament/filament": "^4.0|^5.0"` and dual Livewire component resolution (`livewire.finder` / `ComponentRegistry`) in `EnsurePasswordIsChanged`.
+
 ## v1.0.0 - 2026-12-13
 
 ### Added
