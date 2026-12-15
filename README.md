@@ -15,7 +15,7 @@ A unified, lightweight, and extensible **Password Policy Management** plugin for
 
 ## Key Features
 
-- **Centralized Settings Page (`PasswordPolicySettingsPage`)**: Configure 17 policy rules in 4 organized sections with cached reads, automatic cache invalidation, conditional controls, and a confirmation-guarded **Restore Defaults** action.
+- **Centralized Settings Page (`PasswordPolicySettingsPage`)**: Configure 19 policy rules in 4 organized sections with cached reads, automatic cache invalidation, conditional controls, and a confirmation-guarded **Restore Defaults** action.
 - **Single Source of Truth (`PasswordPolicy` / `PasswordPolicyService`)**: Reuse identical server-side validation rules and lifecycle operations across Filament forms, custom profile pages, forgot-password controllers, and REST APIs.
 - **CSPRNG `PasswordGenerator`**: Generates cryptographically secure random passwords (`random_int`), defaulting to 20 characters, always satisfying complexity rules even when strong-password enforcement is turned off.
 - **Drop-In `PasswordInput` Component**: `PasswordInput::make('password')` with reveal toggle, generate button, copy-to-clipboard button, live 4-segment strength meter, rule checklist, auto-filled confirmation, and blank-password preservation on edit.
@@ -348,7 +348,7 @@ Listen to any event in `EventServiceProvider` / `AppServiceProvider` to record e
 
 ---
 
-## All 17 Settings & Defaults
+## All 19 Settings & Defaults
 
 | Setting | Key | Default |
 | --- | --- | --- |
@@ -358,6 +358,8 @@ Listen to any event in `EventServiceProvider` / `AppServiceProvider` to record e
 | Generated password length | `generated_password_length` | `20` |
 | Force password change on first login | `force_change_on_first_login` | `false` |
 | Force password change after admin reset | `force_change_after_admin_reset` | `false` |
+| Force password change after specific days | `force_change_after_days` | `false` |
+| Password expiration period (days) | `password_expiration_days` | `90` |
 | Require current password on change | `require_current_password` | `true` |
 | Confirm new password | `require_password_confirmation` | `true` |
 | Prevent reusing current password | `prevent_current_password_reuse` | `true` |
@@ -392,5 +394,3 @@ composer test:lint
 ## License
 
 MIT License — see [LICENSE](LICENSE).
-#   f i l a m e n t - p a s s w o r d - p o l i c y  
- 

@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to `majid-shafik/filament-password-policy` will be documented in this file.
+
+## v1.0.0 - 2026-12-13
+
+### Added
+- **Centralized Settings Page (`PasswordPolicySettingsPage`)**: Manage 19 password policy settings across 4 logical groups with conditional field visibility, database persistence, configurable caching, automatic cache invalidation, and a confirmation-guarded Restore Defaults action.
+- **Periodic Password Expiration**: Optional `force_change_after_days` enforcement with configurable `password_expiration_days` (default: 90 days) in `PasswordPolicyService` and `EnsurePasswordIsChanged`.
+- **Unified Validation & Lifecycle Service (`PasswordPolicyService` & `PasswordPolicy` Facade)**:
+  - Native Laravel `Password::min()` rule integration with full Arabic/English localization (falling back to `.env` `APP_LOCALE` when runtime translator locale is unset).
+  - Strong password enforcement (uppercase, lowercase, digit, symbol) and hash algorithm byte-limit protection (72 bytes for bcrypt, 128 bytes for others) without silent truncation.
+  - Current password reuse prevention and configurable hashed password history tracking with automatic pruning.
+  - Unified lifecycle handlers for user creation, self-service password change, admin password reset, forgot-password broker reset, and manual force password change.
+  - Cross-driver session termination (`database`, `file`, `redis`, `array`) and optional API token revocation (`$user->tokens()`), returning an explicit capability report when stateless guards are active.
+- **CSPRNG Password Generator (`PasswordGenerator`)**: Cryptographically secure `random_int()` generator defaulting to 20 characters and always producing strong characters.
+- **Reusable Filament Form Component (`PasswordInput`)**: Fluent `PasswordInput::make('password')` supporting `forCreate()`, `forEdit()`, `forReset()`, `forSelfChange()`, `withCurrentPassword()`, reveal toggle, generate & copy suffix actions, auto-filled confirmation, and an embedded light/dark RTL/LTR strength & rule-checklist indicator.
+- **Force Password Change Enforcement**: Dedicated `ForcePasswordChangePage` and `EnsurePasswordIsChanged` middleware blocking direct URLs, unauthorized Livewire updates, and JSON/API calls without redirect loops, while exempting externally managed SSO accounts.
+- **Reusable Admin Actions**: `ResetPasswordAction` and `ForcePasswordChangeAction` ready for existing `UserResource` tables/pages.
+- **Events & Audit Logging**: Dispatches 6 non-sensitive Laravel events (`PasswordSetOnUserCreated`, `UserPasswordChanged`, `AdminPasswordReset`, `ForcePasswordChangeEnabled`, `ForcePasswordChangeCompleted`, `PasswordPolicySettingsUpdated`) and writes sanitized logs without ever recording plaintext passwords or hashes.
+- **Safe Installation**: `php artisan password-policy:install` command, `bigint`/`uuid`/`ulid`/`string` user primary key support in migrations, and multi-panel / multi-guard `PasswordPolicyPlugin`.
