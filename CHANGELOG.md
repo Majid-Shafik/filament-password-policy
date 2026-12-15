@@ -2,6 +2,11 @@
 
 All notable changes to `majid-shafik/filament-password-policy` will be documented in this file.
 
+## v1.0.2 - 2026-12-15
+
+### Fixed
+- Synced the live `PasswordInput` strength indicator immediately when clicking the Generate password action (`wire:model` `$watch`, Livewire `commit` hook, and `fpp-password-generated` event) and ensured the indicator spans full field width cleanly in modals and RTL layouts.
+
 ## v1.0.1 - 2026-12-15
 
 ### Added

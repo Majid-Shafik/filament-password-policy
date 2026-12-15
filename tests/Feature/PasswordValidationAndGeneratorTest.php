@@ -147,7 +147,18 @@ class PasswordValidationAndGeneratorTest extends TestCase
             }
         };
 
-        // Generate button visible by default
+        // Generate button visible by default and dispatches strength-sync event
+        $livewire = Livewire::test($component::class, ['target' => $user])
+            ->assertActionExists(TestAction::make('generate_password')->schemaComponent('password'))
+            ->callAction(TestAction::make('generate_password')->schemaComponent('password'))
+            ->assertDispatched('fpp-password-generated', field: 'password');
+
+        $generatedPassword = $livewire->get('data.password');
+        $this->assertIsString($generatedPassword);
+        $this->assertSame(20, strlen($generatedPassword));
+        $this->assertSame($generatedPassword, $livewire->get('data.password_confirmation'));
+        $livewire->assertSee('fpp-password-generated');
+
         Livewire::test($component::class, ['target' => $user])
             ->assertActionExists(TestAction::make('generate_password')->schemaComponent('password'))
             ->fillForm([

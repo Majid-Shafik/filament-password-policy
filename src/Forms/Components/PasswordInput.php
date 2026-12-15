@@ -15,6 +15,7 @@ use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Js;
+use Livewire\Component as LivewireComponent;
 use MajidShafik\FilamentPasswordPolicy\Services\PasswordPolicyService;
 use SensitiveParameter;
 
@@ -220,13 +221,15 @@ class PasswordInput extends Group
                 ->tooltip(__('filament-password-policy::password-policy.fields.generate'))
                 ->icon(Heroicon::OutlinedSparkles)
                 ->color('primary')
-                ->action(function (Set $set) use ($service, $passwordField, $confirmationField, $requireConfirmation): void {
+                ->action(function (Set $set, ?LivewireComponent $livewire = null) use ($service, $passwordField, $confirmationField, $requireConfirmation): void {
                     $generated = $service->generate();
                     $set($passwordField, $generated);
 
                     if ($requireConfirmation) {
                         $set($confirmationField, $generated);
                     }
+
+                    $livewire?->dispatch('fpp-password-generated', field: $passwordField);
                 });
         }
 

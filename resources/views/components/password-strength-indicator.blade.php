@@ -1,6 +1,8 @@
 @once
     <style>
         .fpp-pwd-strength {
+            width: 100%;
+            box-sizing: border-box;
             margin-top: 0.4rem;
             padding: 0.75rem 0.9rem;
             border-radius: 0.75rem;
@@ -189,25 +191,67 @@
 
 <div
     x-data="{
+        field: @js($field),
         value: @js($initial),
         minLength: @js($minLen),
         requireStrong: @js($strong),
         labels: @js($labels),
+        boundInput: null,
+        findInput() {
+            const fieldWrapper = this.$el.closest('.fi-fo-field, [data-field-wrapper]');
+            const scope = fieldWrapper || this.$el.closest('form') || document;
+            return scope.querySelector('[data-fpp-field=&quot;' + this.field + '&quot;]');
+        },
+        syncFromInput() {
+            const input = this.boundInput || this.findInput();
+            if (input && typeof input.value === 'string') {
+                this.value = input.value;
+            }
+        },
         init() {
             const bindInput = () => {
-                const scope = this.$el.closest('form') || document;
-                const input = scope.querySelector('[data-fpp-field=&quot;{{ $field }}&quot;]');
+                const input = this.findInput();
                 if (! input) {
                     return;
                 }
-                if (input.value !== undefined && input.value !== this.value) {
+                this.boundInput = input;
+
+                if (typeof input.value === 'string' && input.value !== this.value) {
                     this.value = input.value;
                 }
-                input.addEventListener('input', (e) => {
-                    this.value = e.target.value || '';
-                });
+
+                if (! input.dataset.fppStrengthBound) {
+                    input.dataset.fppStrengthBound = '1';
+                    const onInputChange = () => {
+                        this.value = input.value || '';
+                    };
+                    input.addEventListener('input', onInputChange);
+                    input.addEventListener('change', onInputChange);
+
+                    const wireModelAttr = Array.from(input.attributes).find((attr) => attr.name.startsWith('wire:model'));
+                    if (wireModelAttr && wireModelAttr.value && this.$wire && typeof this.$wire.$watch === 'function') {
+                        this.$wire.$watch(wireModelAttr.value, (val) => {
+                            this.value = typeof val === 'string' ? val : (input.value || '');
+                        });
+                    }
+                }
             };
+
             this.$nextTick(bindInput);
+
+            if (window.Livewire && typeof window.Livewire.hook === 'function') {
+                window.Livewire.hook('commit', ({ succeed }) => {
+                    succeed(() => {
+                        if (! document.body.contains(this.$el)) {
+                            return;
+                        }
+                        this.$nextTick(() => {
+                            bindInput();
+                            this.syncFromInput();
+                        });
+                    });
+                });
+            }
         },
         syncFromServer(newVal) {
             if (typeof newVal === 'string') {
@@ -263,6 +307,7 @@
         }
     }"
     x-effect="syncFromServer(@js($initial))"
+    x-on:fpp-password-generated.window="if ($event.detail && $event.detail.field === field) { $nextTick(() => syncFromInput()); }"
     class="fpp-pwd-strength"
 >
     <div class="fpp-pwd-header">
