@@ -284,6 +284,36 @@ class PasswordPolicySettingsPage extends Page
                             ->helperText(__('filament-password-policy::password-policy.settings.fields.log_password_events.helper')),
                     ])
                     ->columns(2),
+
+                Section::make(__('filament-password-policy::password-policy.settings.groups.login_protection.title'))
+                    ->description(__('filament-password-policy::password-policy.settings.groups.login_protection.description'))
+                    ->icon(Heroicon::OutlinedShieldExclamation)
+                    ->schema([
+                        Toggle::make('lockout_on_failed_logins')
+                            ->label(__('filament-password-policy::password-policy.settings.fields.lockout_on_failed_logins.label'))
+                            ->helperText(__('filament-password-policy::password-policy.settings.fields.lockout_on_failed_logins.helper'))
+                            ->live()
+                            ->columnSpanFull(),
+                        TextInput::make('max_failed_login_attempts')
+                            ->label(__('filament-password-policy::password-policy.settings.fields.max_failed_login_attempts.label'))
+                            ->helperText(__('filament-password-policy::password-policy.settings.fields.max_failed_login_attempts.helper'))
+                            ->numeric()
+                            ->integer()
+                            ->minValue(1)
+                            ->maxValue(100)
+                            ->required()
+                            ->visible(static fn (Get $get): bool => (bool) $get('lockout_on_failed_logins')),
+                        TextInput::make('login_lockout_minutes')
+                            ->label(__('filament-password-policy::password-policy.settings.fields.login_lockout_minutes.label'))
+                            ->helperText(__('filament-password-policy::password-policy.settings.fields.login_lockout_minutes.helper'))
+                            ->numeric()
+                            ->integer()
+                            ->minValue(1)
+                            ->maxValue(1440)
+                            ->required()
+                            ->visible(static fn (Get $get): bool => (bool) $get('lockout_on_failed_logins')),
+                    ])
+                    ->columns(2),
             ])
             ->statePath('data');
     }

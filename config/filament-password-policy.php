@@ -133,6 +133,17 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Login Lockout & Brute-Force Protection
+    |--------------------------------------------------------------------------
+    */
+    'login_lockout' => [
+        'enabled' => true,
+        'cache_prefix' => 'filament_password_policy:login_lockout:',
+        'show_remaining_attempts_warning' => true,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Default Password Policy Settings
     |--------------------------------------------------------------------------
     */
@@ -156,5 +167,8 @@ return [
         'allow_reveal_password' => true,
         'allow_copy_generated_password' => true,
         'log_password_events' => true,
+        'lockout_on_failed_logins' => false,
+        'max_failed_login_attempts' => 5,
+        'login_lockout_minutes' => 15,
     ],
 ];

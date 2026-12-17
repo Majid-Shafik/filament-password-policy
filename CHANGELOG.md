@@ -2,6 +2,14 @@
 
 All notable changes to `majid-shafik/filament-password-policy` will be documented in this file.
 
+## v1.1.0 - 2026-12-17
+
+### Added
+- **Login Lockout & Brute-Force Protection**:
+  - Added 3 configurable policy settings (`lockout_on_failed_logins`, `max_failed_login_attempts` default `5`, `login_lockout_minutes` default `15`) in `PasswordPolicySettingsPage`, `config/filament-password-policy.php`, and `PasswordPolicyService`.
+  - Automatically tracks failed login attempts across both Filament Login pages (overriding Filament's hardcoded 5-attempt/60s rate limit when enabled) and standard Laravel Auth (`Attempting`, `Failed`, `Login` events).
+  - Sends clear bilingual (Arabic/English) Filament warning notifications with remaining attempts, danger lockout notifications + form validation errors with remaining block time, dispatches the `LoginLockedOut` event, and clears lockouts on successful login or admin password reset.
+
 ## v1.0.2 - 2026-12-15
 
 ### Fixed

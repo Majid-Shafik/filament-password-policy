@@ -15,13 +15,14 @@
 
 ## المميزات الرئيسية
 
-- **صفحة إعدادات مركزية (`PasswordPolicySettingsPage`)**: إدارة 19 إعدادًا في 4 أقسام منظمة مع التخزين في قاعدة البيانات والكاش والتحديث التلقائي، والإظهار الشرطي، وزر استعادة الإعدادات الافتراضية مع رسالة تأكيد.
+- **صفحة إعدادات مركزية (`PasswordPolicySettingsPage`)**: إدارة 22 إعدادًا في 5 أقسام منظمة مع التخزين في قاعدة البيانات والكاش والتحديث التلقائي، والإظهار الشرطي، وزر استعادة الإعدادات الافتراضية مع رسالة تأكيد.
 - **مصدر موحد للتحقق والعمليات (`PasswordPolicy` / `PasswordPolicyService`)**: تطبيق القواعد على مستوى الخادم في واجهات Filament والملف الشخصي واستعادة كلمة المرور وواجهات API دون تكرار.
 - **مولد كلمات مرور آمن تشفيريًا (`PasswordGenerator`)**: يعتمد `random_int()` بطول افتراضي 20 حرفًا وينتج كلمات مرور قوية حتى عند تعطيل فرض القوة.
 - **مكون حقل موحد (`PasswordInput::make('password')`)**: يدعم الإظهار/الإخفاء، زر التوليد، زر النسخ، مؤشر قوة مرئي من 4 مقاطع مع قائمة الشروط، حقل التأكيد التلقائي، والحفاظ على كلمة المرور الحالية عند ترك الحقل فارغًا أثناء التعديل.
 - **آلية التغيير الإجباري (`ForcePasswordChangePage` + `EnsurePasswordIsChanged`)**: توجيه تلقائي بعد الدخول ومنع تجاوز الصفحة عبر الروابط المباشرة أو طلبات Livewire أو API مع منع حلقات إعادة التوجيه.
 - **إجراءات جاهزة للمدير (`ResetPasswordAction` و`ForcePasswordChangeAction`)**: دمج مباشر في `UserResource` الموجود مع تحقق خادمي من الصلاحيات.
 - **سجل كلمات المرور السابقة (اختياري)**: تخزين القيم المشفرة (Hash) فقط بالعدد المحدد وحذف السجلات الزائدة تلقائيًا.
+- **الحماية من محاولات الدخول الخاطئة (Login Lockout)**: تحديد عدد المحاولات الخاطئة المسموح بها ومدة المنع المؤقت (الافتراضي: 5 محاولات / 15 دقيقة) مع إشعار تنبيهي بعدد المحاولات المتبقية وتنبيه واضح عند الحظر، ويعمل مع Filament وLaravel Auth.
 - **إنهاء الجلسات الأخرى**: دعم إنهاء الجلسات على `database` وبقية Drivers عبر Cache Watermark مع الحفاظ على الجلسة الحالية، وإلغاء رموز API Tokens عند توفرها.
 - **بدون اتصالات خارجية**: لا تستخدم الباكج `uncompromised()` أو أي خدمات خارجية لفحص كلمات المرور.
 
@@ -213,7 +214,7 @@ $result = PasswordPolicy::changePassword($user, $validated['password'], $request
 - **تعدد اللوحات والـ Guards**: سجّل `PasswordPolicyPlugin::make()` في كل لوحة، ويمكنك تعطيل صفحة الإعدادات في اللوحات الثانوية عبر `->settingsPage(enabled: false)`.
 - **استثناء حسابات SSO**: عرّف دالة `usesExternalPassword(): bool` في `User` أو مرّر `->excludeExternalUsersUsing(fn ($user) => filled($user->central_user_id))`.
 - **Filament Shield**: تتحقق الباكج من الصلاحيات `manage_password_policy` و`reset_user_password` و`force_user_password_change` (أو بوابة `update` على المستخدم) بدون أسماء أدوار ثابتة.
-- **Activity Log**: استمع لأحداث Laravel الستة (`PasswordSetOnUserCreated`, `UserPasswordChanged`, `AdminPasswordReset`, `ForcePasswordChangeEnabled`, `ForcePasswordChangeCompleted`, `PasswordPolicySettingsUpdated`) — لا تحمل أي منها كلمات مرور أو قيم مشفرة.
+- **Activity Log**: استمع لأحداث Laravel السبعة (`PasswordSetOnUserCreated`, `UserPasswordChanged`, `AdminPasswordReset`, `ForcePasswordChangeEnabled`, `ForcePasswordChangeCompleted`, `PasswordPolicySettingsUpdated`, `LoginLockedOut`) — لا تحمل أي منها كلمات مرور أو قيم مشفرة.
 
 ---
 
@@ -226,7 +227,7 @@ $result = PasswordPolicy::changePassword($user, $validated['password'], $request
 
 ---
 
-## جدول الإعدادات الـ 19 والقيم الافتراضية
+## جدول الإعدادات الـ 22 والقيم الافتراضية
 
 | الإعداد | المفتاح | القيمة الافتراضية |
 |---|---|---|
@@ -249,6 +250,9 @@ $result = PasswordPolicy::changePassword($user, $validated['password'], $request
 | السماح بإظهار وإخفاء كلمة المرور | `allow_reveal_password` | `نعم` (`true`) |
 | السماح بنسخ كلمة المرور المولدة | `allow_copy_generated_password` | `نعم` (`true`) |
 | تسجيل عمليات تغيير وإعادة تعيين كلمة المرور | `log_password_events` | `نعم` (`true`) |
+| منع تسجيل الدخول عند تكرار إدخال كلمة مرور خاطئة | `lockout_on_failed_logins` | `لا` (`false`) |
+| عدد المحاولات الخاطئة المسموح بها | `max_failed_login_attempts` | `5` |
+| مدة المنع بعد استنفاد المحاولات (بالدقائق) | `login_lockout_minutes` | `15` |
 
 ---
 

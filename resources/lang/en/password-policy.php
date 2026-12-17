@@ -27,6 +27,10 @@ return [
                 'title' => 'History, Sessions & Auditing',
                 'description' => 'Prevent password reuse, terminate other sessions, and audit password events.',
             ],
+            'login_protection' => [
+                'title' => 'Login Lockout & Brute-Force Protection',
+                'description' => 'Limit consecutive wrong password attempts and temporarily block login with clear user alerts.',
+            ],
         ],
         'fields' => [
             'min_length' => [
@@ -105,6 +109,18 @@ return [
                 'label' => 'Log password change and reset events',
                 'helper' => 'Record password policy actions and dispatch Laravel events without ever storing plaintext passwords or hashes.',
             ],
+            'lockout_on_failed_logins' => [
+                'label' => 'Lock login after failed password attempts',
+                'helper' => 'Temporarily block login attempts for a configured duration once a user exceeds the allowed wrong password attempts.',
+            ],
+            'max_failed_login_attempts' => [
+                'label' => 'Maximum failed login attempts',
+                'helper' => 'Number of wrong password attempts allowed before temporary lockout (default: 5).',
+            ],
+            'login_lockout_minutes' => [
+                'label' => 'Lockout duration (minutes)',
+                'helper' => 'How many minutes the user is blocked from trying to log in again after exhausting allowed attempts (default: 15).',
+            ],
         ],
     ],
     'fields' => [
@@ -168,5 +184,12 @@ return [
         'force_change_heading' => 'Force User to Change Password',
         'force_change_description' => 'The user will be required to change their password on next login or request without modifying their current password.',
         'force_change_success' => 'Mandatory password change flag enabled for this user.',
+    ],
+    'login_lockout' => [
+        'warning_title' => 'Invalid password attempt',
+        'remaining_attempts' => '{1} Incorrect password. :count attempt remaining before login is locked for :minutes minute(s).|[2,*] Incorrect password. :count attempts remaining before login is locked for :minutes minute(s).',
+        'locked_title' => 'Login temporarily blocked',
+        'locked_body_minutes' => '{1} Too many failed password attempts. Please try again in :minutes minute.|[2,*] Too many failed password attempts. Please try again in :minutes minutes.',
+        'locked_body_seconds' => '{1} Too many failed password attempts. Please try again in :seconds second.|[2,*] Too many failed password attempts. Please try again in :seconds seconds.',
     ],
 ];

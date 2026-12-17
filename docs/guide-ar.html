@@ -344,13 +344,13 @@ PasswordPolicyPlugin::make()
         <section id="events-sessions">
             <h2>7. الأحداث (Activity Log) وحدود إنهاء الجلسات</h2>
             <ul class="clean">
-                <li>الأحداث الستة المطلقة: <code class="inline">PasswordSetOnUserCreated</code>، <code class="inline">UserPasswordChanged</code>، <code class="inline">AdminPasswordReset</code>، <code class="inline">ForcePasswordChangeEnabled</code>، <code class="inline">ForcePasswordChangeCompleted</code>، <code class="inline">PasswordPolicySettingsUpdated</code> (خالية تمامًا من كلمات المرور أو القيم المشفرة).</li>
+                <li>الأحداث السبعة المطلقة: <code class="inline">PasswordSetOnUserCreated</code>، <code class="inline">UserPasswordChanged</code>، <code class="inline">AdminPasswordReset</code>، <code class="inline">ForcePasswordChangeEnabled</code>، <code class="inline">ForcePasswordChangeCompleted</code>، <code class="inline">PasswordPolicySettingsUpdated</code>، <code class="inline">LoginLockedOut</code> (خالية تمامًا من كلمات المرور أو القيم المشفرة).</li>
                 <li>إنهاء الجلسات يدعم: حذف صفوف <code class="inline">sessions</code> لـ <code class="inline">database</code>، وعلامة الكاش عبر الوسيط لـ <code class="inline">file/redis/array</code>، وإلغاء <code class="inline">$user->tokens()</code>. وفي الحراس Stateless غير القابلة للإلغاء تعيد الدالة <code class="inline">supported: false</code> بوضوح.</li>
             </ul>
         </section>
 
         <section id="settings-table">
-            <h2>8. جدول الإعدادات الـ 19 والقيم الافتراضية</h2>
+            <h2>8. جدول الإعدادات الـ 22 والقيم الافتراضية</h2>
             <table>
                 <thead>
                 <tr><th>الإعداد</th><th>المفتاح</th><th>الافتراضي</th></tr>
@@ -375,6 +375,9 @@ PasswordPolicyPlugin::make()
                 <tr><td>السماح بإظهار وإخفاء كلمة المرور</td><td><code class="inline">allow_reveal_password</code></td><td>نعم (true)</td></tr>
                 <tr><td>السماح بنسخ كلمة المرور المولدة</td><td><code class="inline">allow_copy_generated_password</code></td><td>نعم (true)</td></tr>
                 <tr><td>تسجيل عمليات تغيير وإعادة تعيين كلمة المرور</td><td><code class="inline">log_password_events</code></td><td>نعم (true)</td></tr>
+                <tr><td>منع تسجيل الدخول عند تكرار إدخال كلمة مرور خاطئة</td><td><code class="inline">lockout_on_failed_logins</code></td><td>لا (false)</td></tr>
+                <tr><td>عدد المحاولات الخاطئة المسموح بها</td><td><code class="inline">max_failed_login_attempts</code></td><td>5</td></tr>
+                <tr><td>مدة المنع بعد استنفاد المحاولات (بالدقائق)</td><td><code class="inline">login_lockout_minutes</code></td><td>15</td></tr>
                 </tbody>
             </table>
         </section>

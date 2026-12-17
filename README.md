@@ -15,13 +15,14 @@ A unified, lightweight, and extensible **Password Policy Management** plugin for
 
 ## Key Features
 
-- **Centralized Settings Page (`PasswordPolicySettingsPage`)**: Configure 19 policy rules in 4 organized sections with cached reads, automatic cache invalidation, conditional controls, and a confirmation-guarded **Restore Defaults** action.
+- **Centralized Settings Page (`PasswordPolicySettingsPage`)**: Configure 22 policy rules in 5 organized sections with cached reads, automatic cache invalidation, conditional controls, and a confirmation-guarded **Restore Defaults** action.
 - **Single Source of Truth (`PasswordPolicy` / `PasswordPolicyService`)**: Reuse identical server-side validation rules and lifecycle operations across Filament forms, custom profile pages, forgot-password controllers, and REST APIs.
 - **CSPRNG `PasswordGenerator`**: Generates cryptographically secure random passwords (`random_int`), defaulting to 20 characters, always satisfying complexity rules even when strong-password enforcement is turned off.
 - **Drop-In `PasswordInput` Component**: `PasswordInput::make('password')` with reveal toggle, generate button, copy-to-clipboard button, live 4-segment strength meter, rule checklist, auto-filled confirmation, and blank-password preservation on edit.
 - **Mandatory Password Change Enforcement**: Dedicated `ForcePasswordChangePage` + `EnsurePasswordIsChanged` middleware covering direct URLs, Livewire updates, and JSON/API endpoints without redirect loops.
 - **Admin Table/Page Actions**: Drop-in `ResetPasswordAction` and `ForcePasswordChangeAction` with server-side permission checks.
 - **Hashed Password History**: Optional non-reusable hashed password history with configurable retention count and automatic pruning.
+- **Login Lockout & Brute-Force Protection**: Configurable failed password attempt limit and lockout duration (default: 5 attempts / 15 minutes) with remaining-attempts warning notifications, danger lockout alerts, automatic unlock on expiry or admin reset, and full Filament & Laravel Auth support.
 - **Cross-Driver Session Termination**: Terminates other sessions on password change/reset while keeping the user's active session intact, plus optional Sanctum/API token revocation.
 - **No Leaked Password External Calls**: Does **not** call Have I Been Pwned or any external API (`uncompromised()` is intentionally omitted).
 - **Full Bilingual Parity**: Out-of-the-box Arabic & English translations + automatic fallback to `.env` `APP_LOCALE`.
@@ -332,6 +333,7 @@ All events dispatch standard Laravel events containing **zero** plaintext passwo
 - `MajidShafik\FilamentPasswordPolicy\Events\ForcePasswordChangeEnabled`
 - `MajidShafik\FilamentPasswordPolicy\Events\ForcePasswordChangeCompleted`
 - `MajidShafik\FilamentPasswordPolicy\Events\PasswordPolicySettingsUpdated`
+- `MajidShafik\FilamentPasswordPolicy\Events\LoginLockedOut`
 
 Listen to any event in `EventServiceProvider` / `AppServiceProvider` to record entries in `spatie/laravel-activitylog` or your custom audit table.
 
@@ -348,7 +350,7 @@ Listen to any event in `EventServiceProvider` / `AppServiceProvider` to record e
 
 ---
 
-## All 19 Settings & Defaults
+## All 22 Settings & Defaults
 
 | Setting | Key | Default |
 | --- | --- | --- |
@@ -371,6 +373,9 @@ Listen to any event in `EventServiceProvider` / `AppServiceProvider` to record e
 | Allow showing and hiding password | `allow_reveal_password` | `true` |
 | Allow copying generated password | `allow_copy_generated_password` | `true` |
 | Log password change and reset events | `log_password_events` | `true` |
+| Lock login after failed password attempts | `lockout_on_failed_logins` | `false` |
+| Maximum failed login attempts | `max_failed_login_attempts` | `5` |
+| Lockout duration (minutes) | `login_lockout_minutes` | `15` |
 
 ---
 

@@ -2,9 +2,13 @@
 
 namespace MajidShafik\FilamentPasswordPolicy;
 
+use Illuminate\Auth\Events\Attempting;
+use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
+use Livewire\Livewire;
 use MajidShafik\FilamentPasswordPolicy\Commands\InstallCommand;
 use MajidShafik\FilamentPasswordPolicy\Http\Middleware\EnsurePasswordIsChanged;
 use MajidShafik\FilamentPasswordPolicy\Services\PasswordGenerator;
@@ -43,7 +47,27 @@ class FilamentPasswordPolicyServiceProvider extends PackageServiceProvider
             $this->app->make(Router::class)->aliasMiddleware('password.policy', EnsurePasswordIsChanged::class);
         }
 
-        Event::listen(Login::class, function (): void {
+        Event::listen(Attempting::class, function (Attempting $event): void {
+            app(PasswordPolicyService::class)->ensureLoginNotLockedOut(
+                $event->credentials,
+                $event->guard ?: null,
+            );
+        });
+
+        Event::listen(Failed::class, function (Failed $event): void {
+            app(PasswordPolicyService::class)->handleFailedLoginAttempt(
+                $event->credentials,
+                $event->user,
+                $event->guard ?: null,
+            );
+        });
+
+        Event::listen(Login::class, function (Login $event): void {
+            app(PasswordPolicyService::class)->clearLoginLockout(
+                $event->user,
+                $event->guard ?: null,
+            );
+
             if ($this->app->bound('request')) {
                 $request = request();
 
@@ -53,5 +77,27 @@ class FilamentPasswordPolicyServiceProvider extends PackageServiceProvider
                 }
             }
         });
+
+        if (class_exists(Livewire::class)) {
+            Livewire::listen('call', function (object $component, string $method): void {
+                if (
+                    $method !== 'authenticate'
+                    || ! property_exists($component, 'data')
+                    || ! is_array($component->data)
+                    || ! method_exists($component, 'getCredentialsFromFormData')
+                ) {
+                    return;
+                }
+
+                if (! app(PasswordPolicyService::class)->isLoginLockoutEnabled()) {
+                    return;
+                }
+
+                // Clear Filament's hardcoded 5-attempt/60s rate limiter so our Attempting/Failed listeners
+                // enforce the configured max_failed_login_attempts and login_lockout_minutes inside wrap().
+                $ip = $this->app->bound('request') ? (string) request()->ip() : '';
+                RateLimiter::clear('livewire-rate-limiter:'.sha1($component::class.'|authenticate|'.$ip));
+            });
+        }
     }
 }

@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
 use DateTimeInterface;
+use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -27,6 +28,7 @@ use Illuminate\Validation\ValidationException;
 use MajidShafik\FilamentPasswordPolicy\Events\AdminPasswordReset;
 use MajidShafik\FilamentPasswordPolicy\Events\ForcePasswordChangeCompleted;
 use MajidShafik\FilamentPasswordPolicy\Events\ForcePasswordChangeEnabled;
+use MajidShafik\FilamentPasswordPolicy\Events\LoginLockedOut;
 use MajidShafik\FilamentPasswordPolicy\Events\PasswordPolicySettingsUpdated;
 use MajidShafik\FilamentPasswordPolicy\Events\PasswordSetOnUserCreated;
 use MajidShafik\FilamentPasswordPolicy\Events\UserPasswordChanged;
@@ -46,7 +48,7 @@ class PasswordPolicyService
     ) {}
 
     /**
-     * Default values for all 19 password policy settings.
+     * Default values for all 22 password policy settings.
      *
      * @return array<string, int|bool>
      */
@@ -74,6 +76,9 @@ class PasswordPolicyService
             'allow_reveal_password' => (bool) ($configured['allow_reveal_password'] ?? true),
             'allow_copy_generated_password' => (bool) ($configured['allow_copy_generated_password'] ?? true),
             'log_password_events' => (bool) ($configured['log_password_events'] ?? true),
+            'lockout_on_failed_logins' => (bool) ($configured['lockout_on_failed_logins'] ?? false),
+            'max_failed_login_attempts' => (int) ($configured['max_failed_login_attempts'] ?? 5),
+            'login_lockout_minutes' => (int) ($configured['login_lockout_minutes'] ?? 15),
         ];
     }
 
@@ -141,6 +146,8 @@ class PasswordPolicyService
         );
         $historyCount = max(1, min(50, (int) ($input['password_history_count'] ?? $defaults['password_history_count'])));
         $expirationDays = max(1, min(3650, (int) ($input['password_expiration_days'] ?? $defaults['password_expiration_days'])));
+        $maxFailedLogins = max(1, min(100, (int) ($input['max_failed_login_attempts'] ?? $defaults['max_failed_login_attempts'])));
+        $lockoutMinutes = max(1, min(1440, (int) ($input['login_lockout_minutes'] ?? $defaults['login_lockout_minutes'])));
 
         return [
             'min_length' => $minLength,
@@ -162,6 +169,9 @@ class PasswordPolicyService
             'allow_reveal_password' => (bool) ($input['allow_reveal_password'] ?? $defaults['allow_reveal_password']),
             'allow_copy_generated_password' => (bool) ($input['allow_copy_generated_password'] ?? $defaults['allow_copy_generated_password']),
             'log_password_events' => (bool) ($input['log_password_events'] ?? $defaults['log_password_events']),
+            'lockout_on_failed_logins' => (bool) ($input['lockout_on_failed_logins'] ?? $defaults['lockout_on_failed_logins']),
+            'max_failed_login_attempts' => $maxFailedLogins,
+            'login_lockout_minutes' => $lockoutMinutes,
         ];
     }
 
@@ -200,6 +210,9 @@ class PasswordPolicyService
             'require_strong_password' => $normalized['require_strong_password'],
             'force_change_after_days' => $normalized['force_change_after_days'],
             'password_expiration_days' => $normalized['password_expiration_days'],
+            'lockout_on_failed_logins' => $normalized['lockout_on_failed_logins'],
+            'max_failed_login_attempts' => $normalized['max_failed_login_attempts'],
+            'login_lockout_minutes' => $normalized['login_lockout_minutes'],
             'prevent_password_reuse' => $normalized['prevent_password_reuse'],
         ]);
 
@@ -253,6 +266,375 @@ class PasswordPolicyService
         }
 
         return (string) config('app.fallback_locale', 'en');
+    }
+
+    public function transChoice(string $key, int $count, array $replace = []): string
+    {
+        $fullKey = str_contains($key, '::')
+            ? $key
+            : "filament-password-policy::password-policy.{$key}";
+
+        return Lang::choice($fullKey, $count, $replace, $this->resolveLocale());
+    }
+
+    public function isLoginLockoutEnabled(): bool
+    {
+        return (bool) config('filament-password-policy.login_lockout.enabled', true)
+            && (bool) $this->get('lockout_on_failed_logins', false);
+    }
+
+    /**
+     * @param  array<string, mixed>|Authenticatable|string  $target
+     */
+    public function isLoginLockedOut(array|Authenticatable|string $target, ?string $guard = null): bool
+    {
+        return $this->getLoginLockoutRemainingSeconds($target, $guard) > 0;
+    }
+
+    /**
+     * @param  array<string, mixed>|Authenticatable|string  $target
+     */
+    public function getLoginLockoutRemainingSeconds(array|Authenticatable|string $target, ?string $guard = null): int
+    {
+        if (! $this->isLoginLockoutEnabled()) {
+            return 0;
+        }
+
+        $resolvedGuard = $guard ?: $this->resolveGuardName();
+        $cache = $this->cacheStore();
+        $now = now()->getTimestamp();
+
+        foreach ($this->resolveLoginLockoutKeys($target, $resolvedGuard) as $cacheKey) {
+            $state = $cache->get($cacheKey);
+            if (! is_array($state)) {
+                continue;
+            }
+
+            $lockedUntil = $state['locked_until'] ?? null;
+            if (is_int($lockedUntil) && $lockedUntil > $now) {
+                return max(1, $lockedUntil - $now);
+            }
+
+            if ($lockedUntil !== null && (int) $lockedUntil <= $now) {
+                $cache->forget($cacheKey);
+            }
+        }
+
+        return 0;
+    }
+
+    /**
+     * @param  array<string, mixed>  $credentials
+     */
+    public function ensureLoginNotLockedOut(array $credentials, ?string $guard = null, ?string $errorKey = null): void
+    {
+        if (! $this->isLoginLockoutEnabled()) {
+            return;
+        }
+
+        $remainingSeconds = $this->getLoginLockoutRemainingSeconds($credentials, $guard);
+        if ($remainingSeconds <= 0) {
+            return;
+        }
+
+        $this->throwLoginLockoutException($credentials, $remainingSeconds, $errorKey);
+    }
+
+    /**
+     * @param  array<string, mixed>  $credentials
+     * @return array{locked: bool, attempts: int, remaining_attempts: int, retry_after_seconds: int}
+     */
+    public function handleFailedLoginAttempt(
+        array $credentials,
+        ?Authenticatable $user = null,
+        ?string $guard = null,
+        ?string $errorKey = null,
+    ): array {
+        if (! $this->isLoginLockoutEnabled()) {
+            return [
+                'locked' => false,
+                'attempts' => 0,
+                'remaining_attempts' => 0,
+                'retry_after_seconds' => 0,
+            ];
+        }
+
+        $resolvedGuard = $guard ?: $this->resolveGuardName();
+        $existingRemaining = $this->getLoginLockoutRemainingSeconds($credentials, $resolvedGuard);
+        if ($existingRemaining > 0) {
+            $this->throwLoginLockoutException($credentials, $existingRemaining, $errorKey);
+        }
+
+        $settings = $this->settings();
+        $maxAttempts = max(1, (int) $settings['max_failed_login_attempts']);
+        $lockoutMinutes = max(1, (int) $settings['login_lockout_minutes']);
+
+        $extracted = $this->extractLoginIdentifier($credentials);
+        $cacheKey = $this->buildLoginLockoutCacheKey($resolvedGuard, $extracted['value']);
+        $cache = $this->cacheStore();
+        $now = now()->getTimestamp();
+
+        $state = $cache->get($cacheKey);
+        $attempts = 0;
+
+        if (is_array($state)) {
+            $previousLockedUntil = $state['locked_until'] ?? null;
+            if ($previousLockedUntil === null || (int) $previousLockedUntil > $now) {
+                $attempts = (int) ($state['attempts'] ?? 0);
+            }
+        }
+
+        $attempts++;
+
+        if ($attempts >= $maxAttempts) {
+            $lockedUntilAt = now()->addMinutes($lockoutMinutes);
+            $cache->put(
+                $cacheKey,
+                [
+                    'attempts' => $attempts,
+                    'locked_until' => $lockedUntilAt->getTimestamp(),
+                ],
+                $lockedUntilAt,
+            );
+
+            $identifierHash = hash('sha256', $extracted['value']);
+
+            if ($settings['log_password_events']) {
+                LoginLockedOut::dispatch(
+                    $user,
+                    $resolvedGuard,
+                    $identifierHash,
+                    $attempts,
+                    $lockoutMinutes,
+                    $lockedUntilAt,
+                    now(),
+                );
+            }
+
+            $this->logEvent('login_locked_out', $user, $user, 'blocked', [
+                'guard' => $resolvedGuard,
+                'attempts' => $attempts,
+                'lockout_minutes' => $lockoutMinutes,
+            ]);
+
+            $retryAfterSeconds = max(1, $lockedUntilAt->getTimestamp() - now()->getTimestamp());
+            $this->throwLoginLockoutException($credentials, $retryAfterSeconds, $errorKey);
+        }
+
+        $remainingAttempts = $maxAttempts - $attempts;
+
+        $cache->put(
+            $cacheKey,
+            [
+                'attempts' => $attempts,
+                'locked_until' => null,
+            ],
+            now()->addMinutes($lockoutMinutes),
+        );
+
+        if (config('filament-password-policy.login_lockout.show_remaining_attempts_warning', true)) {
+            $this->sendLoginWarningNotification($remainingAttempts, $lockoutMinutes);
+        }
+
+        return [
+            'locked' => false,
+            'attempts' => $attempts,
+            'remaining_attempts' => $remainingAttempts,
+            'retry_after_seconds' => 0,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>|Authenticatable|string  $target
+     */
+    public function clearLoginLockout(array|Authenticatable|string $target, ?string $guard = null): void
+    {
+        $resolvedGuard = $guard ?: $this->resolveGuardName();
+        $cache = $this->cacheStore();
+
+        foreach ($this->resolveLoginLockoutKeys($target, $resolvedGuard) as $cacheKey) {
+            $cache->forget($cacheKey);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $credentials
+     */
+    public function formatLoginLockoutMessage(int $remainingSeconds): string
+    {
+        $seconds = max(1, $remainingSeconds);
+
+        if ($seconds >= 60) {
+            $minutes = (int) ceil($seconds / 60);
+
+            return $this->transChoice('login_lockout.locked_body_minutes', $minutes, ['minutes' => $minutes]);
+        }
+
+        return $this->transChoice('login_lockout.locked_body_seconds', $seconds, ['seconds' => $seconds]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $credentials
+     */
+    protected function throwLoginLockoutException(array $credentials, int $remainingSeconds, ?string $errorKey = null): never
+    {
+        $title = $this->trans('login_lockout.locked_title');
+        $message = $this->formatLoginLockoutMessage($remainingSeconds);
+
+        $this->sendFilamentLoginNotification($title, $message, danger: true);
+
+        $resolvedErrorKey = $errorKey ?: $this->resolveLoginErrorKey($credentials);
+
+        throw ValidationException::withMessages([
+            $resolvedErrorKey => $message,
+        ]);
+    }
+
+    protected function sendLoginWarningNotification(int $remainingAttempts, int $lockoutMinutes): void
+    {
+        $title = $this->trans('login_lockout.warning_title');
+        $body = $this->transChoice('login_lockout.remaining_attempts', $remainingAttempts, [
+            'count' => $remainingAttempts,
+            'minutes' => $lockoutMinutes,
+        ]);
+
+        $this->sendFilamentLoginNotification($title, $body, danger: false);
+    }
+
+    protected function sendFilamentLoginNotification(string $title, string $body, bool $danger): void
+    {
+        if (! class_exists(Notification::class)) {
+            return;
+        }
+
+        if (app()->bound('request')) {
+            $request = request();
+            if (($request->expectsJson() && ! $request->hasHeader('X-Livewire')) || $request->is('api/*')) {
+                return;
+            }
+        }
+
+        try {
+            $notification = Notification::make()
+                ->title($title)
+                ->body($body);
+
+            if ($danger) {
+                $notification->danger()->persistent();
+            } else {
+                $notification->warning();
+            }
+
+            $notification->send();
+        } catch (Throwable) {
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $credentials
+     */
+    protected function resolveLoginErrorKey(array $credentials): string
+    {
+        $field = $this->extractLoginIdentifier($credentials)['field'];
+
+        if (app()->bound('livewire') && method_exists(app('livewire'), 'current')) {
+            try {
+                $current = app('livewire')->current();
+                if ($current !== null && property_exists($current, 'data') && is_array($current->data)) {
+                    return "data.{$field}";
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        return $field;
+    }
+
+    /**
+     * @param  array<string, mixed>|Authenticatable|string  $target
+     * @return list<string>
+     */
+    protected function resolveLoginLockoutKeys(array|Authenticatable|string $target, string $guard): array
+    {
+        if (is_string($target)) {
+            $normalized = mb_strtolower(trim($target));
+
+            return $normalized !== '' ? [$this->buildLoginLockoutCacheKey($guard, $normalized)] : [];
+        }
+
+        if (is_array($target)) {
+            $identifier = $this->extractLoginIdentifier($target)['value'];
+
+            return [$this->buildLoginLockoutCacheKey($guard, $identifier)];
+        }
+
+        $candidates = [];
+
+        foreach (['email', 'username', 'login', 'phone'] as $attribute) {
+            $val = $target instanceof Model ? $target->getAttribute($attribute) : ($target->{$attribute} ?? null);
+            if (is_scalar($val) && trim((string) $val) !== '') {
+                $candidates[] = mb_strtolower(trim((string) $val));
+            }
+        }
+
+        if (method_exists($target, 'getEmailForPasswordReset')) {
+            $resetEmail = $target->getEmailForPasswordReset();
+            if (is_string($resetEmail) && trim($resetEmail) !== '') {
+                $candidates[] = mb_strtolower(trim($resetEmail));
+            }
+        }
+
+        $authId = $target->getAuthIdentifier();
+        if (is_scalar($authId) && trim((string) $authId) !== '') {
+            $candidates[] = mb_strtolower(trim((string) $authId));
+        }
+
+        $keys = [];
+        foreach (array_values(array_unique($candidates)) as $candidate) {
+            $keys[] = $this->buildLoginLockoutCacheKey($guard, $candidate);
+        }
+
+        return $keys;
+    }
+
+    /**
+     * @param  array<string, mixed>  $credentials
+     * @return array{field: string, value: string}
+     */
+    protected function extractLoginIdentifier(array $credentials): array
+    {
+        foreach (['email', 'username', 'login', 'phone'] as $preferred) {
+            if (array_key_exists($preferred, $credentials) && is_scalar($credentials[$preferred])) {
+                $value = mb_strtolower(trim((string) $credentials[$preferred]));
+                if ($value !== '') {
+                    return ['field' => $preferred, 'value' => $value];
+                }
+            }
+        }
+
+        foreach ($credentials as $key => $val) {
+            if (in_array($key, ['password', 'remember'], true)) {
+                continue;
+            }
+
+            if (is_scalar($val)) {
+                $value = mb_strtolower(trim((string) $val));
+                if ($value !== '') {
+                    return ['field' => (string) $key, 'value' => $value];
+                }
+            }
+        }
+
+        $ip = app()->bound('request') ? (string) request()->ip() : 'unknown';
+
+        return ['field' => 'email', 'value' => "ip:{$ip}"];
+    }
+
+    protected function buildLoginLockoutCacheKey(string $guard, string $identifier): string
+    {
+        $prefix = (string) config('filament-password-policy.login_lockout.cache_prefix', 'filament_password_policy:login_lockout:');
+
+        return $prefix.hash('sha256', $guard.'|'.$identifier);
     }
 
     /**
@@ -769,6 +1151,8 @@ class PasswordPolicyService
             $request->session()->put('password_hash_'.$resolvedGuard, $user->getAuthPassword());
         }
 
+        $this->clearLoginLockout($user, $resolvedGuard);
+
         if ($settings['log_password_events']) {
             UserPasswordChanged::dispatch($user, $wasForced, $sessionsResult['terminated'], now());
 
@@ -848,6 +1232,8 @@ class PasswordPolicyService
             $isSelf = $targetUser->getAuthIdentifier() === $actor->getAuthIdentifier();
             $sessionsResult = $this->terminateSessions($targetUser, keepCurrentSession: $isSelf, request: $request, guard: $resolvedGuard);
         }
+
+        $this->clearLoginLockout($targetUser, $resolvedGuard);
 
         if ($settings['log_password_events']) {
             AdminPasswordReset::dispatch($targetUser, $actor, $forceApplied, $sessionsResult['terminated'], now());

@@ -12,7 +12,7 @@ use MajidShafik\FilamentPasswordPolicy\Tests\TestCase;
 
 class PasswordPolicySettingsTest extends TestCase
 {
-    public function test_default_settings_match_all_19_configured_values(): void
+    public function test_default_settings_match_all_22_configured_values(): void
     {
         $service = app(PasswordPolicyService::class);
 
@@ -36,6 +36,9 @@ class PasswordPolicySettingsTest extends TestCase
             'allow_reveal_password' => true,
             'allow_copy_generated_password' => true,
             'log_password_events' => true,
+            'lockout_on_failed_logins' => false,
+            'max_failed_login_attempts' => 5,
+            'login_lockout_minutes' => 15,
         ], $service->settings());
     }
 
@@ -65,6 +68,9 @@ class PasswordPolicySettingsTest extends TestCase
                 'allow_reveal_password' => false,
                 'allow_copy_generated_password' => false,
                 'log_password_events' => false,
+                'lockout_on_failed_logins' => true,
+                'max_failed_login_attempts' => 3,
+                'login_lockout_minutes' => 20,
             ])
             ->call('save')
             ->assertHasNoFormErrors()
@@ -78,6 +84,9 @@ class PasswordPolicySettingsTest extends TestCase
         $this->assertSame(45, $resolved['password_expiration_days']);
         $this->assertTrue($resolved['prevent_password_reuse']);
         $this->assertSame(3, $resolved['password_history_count']);
+        $this->assertTrue($resolved['lockout_on_failed_logins']);
+        $this->assertSame(3, $resolved['max_failed_login_attempts']);
+        $this->assertSame(20, $resolved['login_lockout_minutes']);
 
         // Reject generated_password_length < min_length
         Livewire::actingAs($manager)
