@@ -1,5 +1,7 @@
 # Filament Password Policy
 
+[![Latest Version on Packagist](https://img.shields.io/packagist/v/majid-shafik/filament-password-policy.svg?style=flat-square)](https://packagist.org/packages/majid-shafik/filament-password-policy)
+[![Total Downloads](https://img.shields.io/packagist/dt/majid-shafik/filament-password-policy.svg?style=flat-square)](https://packagist.org/packages/majid-shafik/filament-password-policy)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 [![PHP](https://img.shields.io/badge/PHP-8.3%2B-777BB4?style=flat-square)](https://php.net)
 [![Laravel](https://img.shields.io/badge/Laravel-12%20%7C%2013-FF2D20?style=flat-square)](https://laravel.com)
