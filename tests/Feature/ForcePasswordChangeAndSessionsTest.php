@@ -247,4 +247,62 @@ class ForcePasswordChangeAndSessionsTest extends TestCase
         $this->assertFalse($service->isPasswordExpired($externalExpired));
         $this->assertFalse($service->shouldForcePasswordChange($externalExpired));
     }
+
+    public function test_subdirectory_deployment_does_not_cause_redirect_loop_on_force_password_change_page(): void
+    {
+        config(['app.url' => 'https://esmp.sfd-yemen.org/esmp-test/public']);
+        app('url')->forceRootUrl('https://esmp.sfd-yemen.org/esmp-test/public');
+
+        $user = $this->makeUser([
+            'password' => 'TempPass#123',
+            'must_change_password' => true,
+        ]);
+
+        $this->actingAs($user, 'web');
+
+        // Subdirectory request where Laravel's $request->path() is 'admin/force-password-change'
+        // while parse_url($forceUrl, PHP_URL_PATH) is 'esmp-test/public/admin/force-password-change'
+        $subdirRequest = Request::create(
+            'https://esmp.sfd-yemen.org/esmp-test/public/admin/force-password-change',
+            'GET',
+            [],
+            [],
+            [],
+            [
+                'SCRIPT_NAME' => '/esmp-test/public/index.php',
+                'SCRIPT_FILENAME' => '/var/www/esmp-test/public/index.php',
+                'PHP_SELF' => '/esmp-test/public/index.php',
+            ],
+        );
+
+        $response = app(EnsurePasswordIsChanged::class)->handle(
+            $subdirRequest,
+            static fn () => response('force-change-page-ok', 200),
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('force-change-page-ok', $response->getContent());
+
+        // Other panel pages under subdirectory still redirect once to the subdirectory force-change URL
+        $adminRequest = Request::create(
+            'https://esmp.sfd-yemen.org/esmp-test/public/admin',
+            'GET',
+            [],
+            [],
+            [],
+            [
+                'SCRIPT_NAME' => '/esmp-test/public/index.php',
+                'SCRIPT_FILENAME' => '/var/www/esmp-test/public/index.php',
+                'PHP_SELF' => '/esmp-test/public/index.php',
+            ],
+        );
+
+        $redirectResponse = app(EnsurePasswordIsChanged::class)->handle(
+            $adminRequest,
+            static fn () => response('dashboard', 200),
+        );
+
+        $this->assertSame(302, $redirectResponse->getStatusCode());
+        $this->assertStringEndsWith('/esmp-test/public/admin/force-password-change', (string) $redirectResponse->headers->get('Location'));
+    }
 }

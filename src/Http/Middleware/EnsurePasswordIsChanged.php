@@ -62,7 +62,7 @@ class EnsurePasswordIsChanged
         $forceUrl = $this->resolveForceChangeUrl($forcePageClass, $panelId);
         $forcePath = trim((string) (parse_url($forceUrl, PHP_URL_PATH) ?: ''), '/');
 
-        if ($this->isAllowedRoute($request, $forcePath)) {
+        if ($this->isAllowedRoute($request, $forcePath, $forcePageClass, $panelId)) {
             return $next($request);
         }
 
@@ -118,9 +118,13 @@ class EnsurePasswordIsChanged
         return $loginAt < (int) $logoutAt;
     }
 
-    protected function isAllowedRoute(Request $request, string $forcePath): bool
-    {
-        if ($forcePath !== '' && trim($request->path(), '/') === $forcePath) {
+    protected function isAllowedRoute(
+        Request $request,
+        string $forcePath,
+        ?string $forcePageClass = null,
+        ?string $panelId = null,
+    ): bool {
+        if ($this->matchesForceChangePage($request, $forcePath, $forcePageClass, $panelId)) {
             return true;
         }
 
@@ -139,6 +143,62 @@ class EnsurePasswordIsChanged
         }
 
         return false;
+    }
+
+    protected function matchesForceChangePage(
+        Request $request,
+        string $forcePath,
+        ?string $forcePageClass,
+        ?string $panelId,
+    ): bool {
+        $route = $request->route();
+
+        if ($forcePageClass !== null) {
+            if ($route !== null && $route->getControllerClass() === $forcePageClass) {
+                return true;
+            }
+
+            try {
+                if (method_exists($forcePageClass, 'getRouteName')) {
+                    $panel = $panelId !== null ? Filament::getPanel($panelId) : Filament::getCurrentOrDefaultPanel();
+                    $routeName = $forcePageClass::getRouteName($panel);
+
+                    if (is_string($routeName) && $routeName !== '' && $request->routeIs($routeName)) {
+                        return true;
+                    }
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        $candidateForcePaths = array_filter([$forcePath], static fn (string $p): bool => $p !== '');
+
+        $prefixesToStrip = array_values(array_unique(array_filter([
+            trim($request->getBaseUrl(), '/'),
+            trim($request->getBasePath(), '/'),
+            trim((string) (parse_url((string) config('app.url'), PHP_URL_PATH) ?: ''), '/'),
+        ], static fn (string $p): bool => $p !== '')));
+
+        foreach ($prefixesToStrip as $prefix) {
+            if ($forcePath === $prefix) {
+                continue;
+            }
+
+            if (str_starts_with($forcePath, $prefix.'/')) {
+                $stripped = trim(substr($forcePath, strlen($prefix)), '/');
+                if ($stripped !== '') {
+                    $candidateForcePaths[] = $stripped;
+                }
+            }
+        }
+
+        $candidateForcePaths = array_values(array_unique($candidateForcePaths));
+
+        $requestPath = trim($request->path(), '/');
+        $requestUriPath = trim((string) (parse_url($request->getRequestUri(), PHP_URL_PATH) ?: ''), '/');
+
+        return in_array($requestPath, $candidateForcePaths, true)
+            || ($requestUriPath !== '' && in_array($requestUriPath, $candidateForcePaths, true));
     }
 
     protected function isLivewireUpdateRequest(Request $request): bool
@@ -278,7 +338,7 @@ class EnsurePasswordIsChanged
 
         $slug = trim((string) config('filament-password-policy.force_change.slug', 'force-password-change'), '/');
 
-        return '/'.($panelId ? trim($panelId, '/').'/' : '').$slug;
+        return url('/'.($panelId ? trim($panelId, '/').'/' : '').$slug);
     }
 
     protected function resolveLoginUrl(): string

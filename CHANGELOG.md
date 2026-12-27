@@ -2,6 +2,11 @@
 
 All notable changes to `majid-shafik/filament-password-policy` will be documented in this file.
 
+## v1.1.1 - 2026-12-27
+
+### Fixed
+- Fixed an infinite redirect loop (`ERR_TOO_MANY_REDIRECTS`) in `EnsurePasswordIsChanged` when the Laravel application is hosted in a subdirectory (e.g. `/subfolder/public/admin/force-password-change`), by matching the route controller/route name and stripping base/APP_URL prefixes before comparing request paths.
+
 ## v1.1.0 - 2026-12-17
 
 ### Added
