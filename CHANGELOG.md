@@ -2,6 +2,11 @@
 
 All notable changes to `majid-shafik/filament-password-policy` will be documented in this file.
 
+## v1.1.2 - 2026-12-27
+
+### Fixed
+- Guarded `isPasswordExpired()`, `shouldForcePasswordChange()`, `persistAttributes()`, and `ForcePasswordChangeAction` against missing `must_change_password` / `password_changed_at` columns on `users` when migrations have not been executed yet, preventing `SQLSTATE[42S22] Column not found` errors and premature expiration lockouts.
+
 ## v1.1.1 - 2026-12-27
 
 ### Fixed

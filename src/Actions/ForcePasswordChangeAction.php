@@ -40,6 +40,7 @@ class ForcePasswordChangeAction extends Action
 
             return $service->canForceUserPasswordChange($actor, $record)
                 && ! $service->usesExternalPassword($record)
+                && $service->hasUserColumn($record, $mustChangeCol)
                 && ! (bool) $record->getAttribute($mustChangeCol);
         });
 

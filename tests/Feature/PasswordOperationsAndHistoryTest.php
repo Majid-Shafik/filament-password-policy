@@ -7,9 +7,11 @@ use Filament\Actions\Contracts\HasActions;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Component;
 use Livewire\Livewire;
 use MajidShafik\FilamentPasswordPolicy\Actions\ForcePasswordChangeAction;
@@ -205,5 +207,42 @@ class PasswordOperationsAndHistoryTest extends TestCase
                     && ($context['event'] ?? null) === 'admin_password_reset';
             })
             ->once();
+    }
+
+    public function test_operations_and_expiration_remain_safe_when_user_policy_columns_are_not_migrated_yet(): void
+    {
+        Schema::table('users', function (Blueprint $table): void {
+            $table->dropColumn(['must_change_password', 'password_changed_at']);
+        });
+
+        $service = app(PasswordPolicyService::class);
+        $service->clearCache();
+
+        $service->saveSettings(array_merge($service->defaults(), [
+            'force_change_after_days' => true,
+            'force_change_on_first_login' => true,
+            'force_change_after_admin_reset' => true,
+        ]));
+
+        $user = User::create([
+            'name' => 'NoCols User',
+            'email' => 'nocols@example.com',
+            'password' => 'BeforeCols#123',
+        ]);
+        $user->forceFill(['created_at' => now()->subDays(120)])->saveQuietly();
+        $manager = $this->makeManager();
+
+        $this->assertFalse($service->isPasswordExpired($user));
+        $this->assertFalse($service->shouldForcePasswordChange($user));
+
+        $service->handleUserCreated($user, $manager, passwordWasProvided: true);
+        $service->changePassword($user, 'UpdatedNoCols#456');
+
+        $user->refresh();
+        $this->assertTrue(Hash::check('UpdatedNoCols#456', (string) $user->password));
+
+        $service->resetPasswordByAdmin($user, $manager, 'AdminNoCols#789');
+        $user->refresh();
+        $this->assertTrue(Hash::check('AdminNoCols#789', (string) $user->password));
     }
 }

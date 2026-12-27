@@ -43,6 +43,9 @@ class PasswordPolicyService
 
     protected ?Closure $canManageSettingsCallback = null;
 
+    /** @var array<string, bool> */
+    protected array $userColumnCache = [];
+
     public function __construct(
         protected PasswordGenerator $generator,
     ) {}
@@ -247,6 +250,7 @@ class PasswordPolicyService
     {
         $cacheKey = (string) config('filament-password-policy.cache.key', 'filament_password_policy:settings');
         $this->cacheStore()->forget($cacheKey);
+        $this->userColumnCache = [];
     }
 
     public function resolveLocale(): string
@@ -855,6 +859,33 @@ class PasswordPolicyService
         return false;
     }
 
+    public function hasUserColumn(Authenticatable $user, string $column): bool
+    {
+        if ($column === '') {
+            return false;
+        }
+
+        if (! $user instanceof Model) {
+            return true;
+        }
+
+        $connectionName = $user->getConnectionName();
+        $table = $user->getTable();
+        $cacheKey = ($connectionName ?: 'default').'.'.$table.'.'.$column;
+
+        if (array_key_exists($cacheKey, $this->userColumnCache)) {
+            return $this->userColumnCache[$cacheKey];
+        }
+
+        try {
+            $exists = Schema::connection($connectionName)->hasColumn($table, $column);
+        } catch (Throwable) {
+            $exists = false;
+        }
+
+        return $this->userColumnCache[$cacheKey] = $exists;
+    }
+
     public function isPasswordExpired(Authenticatable $user, ?Request $request = null): bool
     {
         $settings = $this->settings();
@@ -868,6 +899,11 @@ class PasswordPolicyService
         }
 
         $changedAtCol = $this->changedAtColumn();
+
+        if (! $this->hasUserColumn($user, $changedAtCol)) {
+            return false;
+        }
+
         $rawTimestamp = $user instanceof Model
             ? ($user->getAttribute($changedAtCol) ?? $user->getAttribute('created_at'))
             : ($user->{$changedAtCol} ?? $user->created_at ?? null);
@@ -904,7 +940,7 @@ class PasswordPolicyService
 
         $column = $this->mustChangeColumn();
 
-        if ($user instanceof Model ? $user->getAttribute($column) : ($user->{$column} ?? false)) {
+        if ($this->hasUserColumn($user, $column) && ($user instanceof Model ? $user->getAttribute($column) : ($user->{$column} ?? false))) {
             return true;
         }
 
@@ -1069,13 +1105,14 @@ class PasswordPolicyService
         $settings = $this->settings();
         $mustChangeCol = $this->mustChangeColumn();
         $changedAtCol = $this->changedAtColumn();
+        $forceApplied = (bool) $settings['force_change_on_first_login'] && $this->hasUserColumn($user, $mustChangeCol);
         $updates = [];
 
-        if ($settings['record_password_changed_at'] || $settings['force_change_after_days']) {
+        if (($settings['record_password_changed_at'] || $settings['force_change_after_days']) && $this->hasUserColumn($user, $changedAtCol)) {
             $updates[$changedAtCol] = now();
         }
 
-        if ($settings['force_change_on_first_login']) {
+        if ($forceApplied) {
             $updates[$mustChangeCol] = true;
         }
 
@@ -1089,13 +1126,13 @@ class PasswordPolicyService
             PasswordSetOnUserCreated::dispatch(
                 $user,
                 $actor,
-                (bool) $settings['force_change_on_first_login'],
+                $forceApplied,
                 now(),
             );
         }
 
         $this->logEvent('user_password_set_on_create', $user, $actor, 'success', [
-            'force_change_applied' => (bool) $settings['force_change_on_first_login'],
+            'force_change_applied' => $forceApplied,
         ]);
     }
 
@@ -1192,7 +1229,9 @@ class PasswordPolicyService
         $settings = $this->settings();
         $mustChangeCol = $this->mustChangeColumn();
         $changedAtCol = $this->changedAtColumn();
-        $forceApplied = (bool) $settings['force_change_after_admin_reset'] && ! $this->usesExternalPassword($targetUser, $request);
+        $forceApplied = (bool) $settings['force_change_after_admin_reset']
+            && ! $this->usesExternalPassword($targetUser, $request)
+            && $this->hasUserColumn($targetUser, $mustChangeCol);
         $resolvedGuard = $guard ?: $this->resolveGuardName();
 
         DB::transaction(function () use ($targetUser, $newPlainPassword, $settings, $forceApplied, $mustChangeCol, $changedAtCol): void {
@@ -1337,7 +1376,20 @@ class PasswordPolicyService
     protected function persistAttributes(Authenticatable $user, array $attributes): void
     {
         if ($user instanceof Model) {
-            $user->forceFill($attributes)->save();
+            $policyColumns = [$this->mustChangeColumn(), $this->changedAtColumn()];
+            $filtered = [];
+
+            foreach ($attributes as $key => $value) {
+                if (in_array($key, $policyColumns, true) && ! $this->hasUserColumn($user, (string) $key)) {
+                    continue;
+                }
+
+                $filtered[$key] = $value;
+            }
+
+            if ($filtered !== []) {
+                $user->forceFill($filtered)->save();
+            }
 
             return;
         }
