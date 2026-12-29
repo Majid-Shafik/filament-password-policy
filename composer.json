@@ -51,7 +51,10 @@
     "scripts": {
         "test": "phpunit",
         "lint": "pint",
-        "test:lint": "pint --test"
+        "test:lint": "pint --test",
+        "docs:build": "@php scripts/build-docs.php",
+        "docs:watch": "@php scripts/build-docs.php --watch",
+        "docs:hook": "@php scripts/build-docs.php --install-hook"
     },
     "extra": {
         "laravel": {

@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>المخطط المعماري وخريطة تتبّع الوظائف (filament-password-policy) | Filament Password Policy</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #f59e0b;
+            --primary-soft: rgba(245, 158, 11, 0.14);
+            --emerald: #10b981;
+            --emerald-soft: rgba(16, 185, 129, 0.14);
+            --bg: #0b0f17;
+            --card: rgba(17, 24, 39, 0.88);
+            --border: rgba(255, 255, 255, 0.09);
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --code-bg: #060910;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; scroll-behavior: smooth; }
+        body {
+            font-family: 'Cairo', system-ui, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.85;
+            background-image:
+                radial-gradient(circle at 85% 10%, rgba(245, 158, 11, 0.14) 0%, transparent 45%),
+                radial-gradient(circle at 10% 70%, rgba(16, 185, 129, 0.1) 0%, transparent 50%);
+            background-attachment: fixed;
+        }
+        #read-progress {
+            position: fixed; top: 0; left: 0; height: 4px; width: 0%;
+            background: linear-gradient(90deg, #f59e0b, #10b981);
+            z-index: 1000; transition: width 0.1s ease-out;
+        }
+        header {
+            position: sticky; top: 0; z-index: 900;
+            backdrop-filter: blur(14px);
+            background: rgba(11, 15, 23, 0.88);
+            border-bottom: 1px solid var(--border);
+            padding: 1rem 2rem;
+        }
+        .header-inner {
+            max-width: 1320px; margin: 0 auto;
+            display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+        }
+        .brand { display: flex; align-items: center; gap: 0.85rem; }
+        .brand-badge {
+            width: 42px; height: 42px; border-radius: 12px;
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            display: grid; place-items: center; font-weight: 800; color: #0b0f17; font-size: 1.1rem; flex-shrink: 0;
+        }
+        .brand h1 { font-size: 1.12rem; font-weight: 800; }
+        .brand p { font-size: 0.82rem; color: var(--muted); }
+        .badges { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+        .pill {
+            padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700;
+            border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--muted);
+            text-decoration: none; transition: 0.15s;
+        }
+        .pill:hover { border-color: rgba(255,255,255,0.25); color: var(--text); }
+        .pill.accent { background: var(--primary-soft); border-color: rgba(245, 158, 11, 0.35); color: #fbbf24; }
+        .pill.ok { background: var(--emerald-soft); border-color: rgba(16, 185, 129, 0.35); color: #34d399; }
+        .layout {
+            max-width: 1320px; margin: 2rem auto; padding: 0 1.5rem;
+            display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 2rem; align-items: start;
+        }
+        @media (max-width: 960px) {
+            .layout { grid-template-columns: 1fr; }
+            aside { position: static !important; }
+        }
+        aside {
+            position: sticky; top: 5.5rem;
+            background: var(--card); border: 1px solid var(--border);
+            border-radius: 16px; padding: 1.25rem;
+        }
+        aside h2 { font-size: 0.95rem; margin-bottom: 0.75rem; color: #fbbf24; }
+        aside ul { list-style: none; display: grid; gap: 0.35rem; }
+        aside a {
+            display: block; padding: 0.4rem 0.65rem; border-radius: 8px;
+            color: var(--muted); text-decoration: none; font-size: 0.88rem; transition: 0.15s;
+        }
+        aside a:hover { background: rgba(255,255,255,0.05); color: var(--text); }
+        main.doc-card {
+            background: var(--card); border: 1px solid var(--border);
+            border-radius: 16px; padding: 2rem; display: grid; gap: 1rem;
+        }
+        main.doc-card h2 {
+            font-size: 1.28rem; font-weight: 800; color: #f8fafc;
+            margin-top: 1.25rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border);
+        }
+        main.doc-card h2:first-child { margin-top: 0; }
+        main.doc-card h3 { font-size: 1.02rem; color: #fbbf24; margin-top: 0.75rem; }
+        main.doc-card h4 { font-size: 0.95rem; color: #34d399; margin-top: 0.5rem; }
+        main.doc-card p, main.doc-card li { color: #cbd5e1; font-size: 0.95rem; }
+        main.doc-card ul, main.doc-card ol { padding-right: 1.4rem; display: grid; gap: 0.4rem; }
+        main.doc-card hr { border: none; border-top: 1px solid var(--border); margin: 0.75rem 0; }
+        main.doc-card blockquote {
+            padding: 0.85rem 1rem; border-radius: 10px; border-right: 3px solid var(--primary);
+            background: rgba(245, 158, 11, 0.08); color: #fde68a;
+        }
+        main.doc-card a { color: #fbbf24; text-decoration: none; }
+        main.doc-card a:hover { text-decoration: underline; }
+        main.doc-card code:not(pre code) {
+            font-family: 'JetBrains Mono', monospace; font-size: 0.82rem;
+            padding: 0.1rem 0.42rem; border-radius: 5px;
+            background: rgba(255,255,255,0.08); color: #fbbf24;
+            direction: ltr; display: inline-block;
+        }
+        .code-wrap {
+            position: relative; background: var(--code-bg); border: 1px solid var(--border);
+            border-radius: 12px; overflow: hidden; direction: ltr; text-align: left;
+        }
+        .code-head {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0.45rem 0.9rem; background: rgba(255,255,255,0.03); border-bottom: 1px solid var(--border);
+            font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--muted);
+        }
+        .copy-btn {
+            font-family: 'Cairo', sans-serif; cursor: pointer;
+            padding: 0.2rem 0.65rem; border-radius: 6px; border: 1px solid rgba(245,158,11,0.4);
+            background: rgba(245,158,11,0.12); color: #fbbf24; font-size: 0.76rem; font-weight: 700;
+        }
+        .copy-btn:hover { background: rgba(245,158,11,0.22); }
+        .code-wrap pre {
+            padding: 1rem; overflow-x: auto; font-family: 'JetBrains Mono', monospace;
+            font-size: 0.84rem; line-height: 1.65; color: #e2e8f0;
+        }
+        .mermaid-wrap {
+            background: var(--code-bg); border: 1px solid var(--border);
+            border-radius: 12px; padding: 1.25rem; overflow-x: auto; direction: ltr; text-align: center;
+        }
+        .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+        th, td {
+            padding: 0.7rem 0.85rem; border-bottom: 1px solid var(--border); text-align: right; vertical-align: top;
+        }
+        tr:last-child td { border-bottom: none; }
+        th { color: #fbbf24; font-weight: 700; background: rgba(255,255,255,0.03); }
+    </style>
+</head>
+<body>
+<!-- Auto-generated from system-architecture-ar.md into system-architecture-ar.html. Edit the .md file and run composer docs:build. -->
+<div id="read-progress"></div>
+
+<header>
+    <div class="header-inner">
+        <div class="brand">
+            <div class="brand-badge">PP</div>
+            <div>
+                <h1>المخطط المعماري وخريطة تتبّع الوظائف (filament-password-policy)</h1>
+                <p>مولّد تلقائيًا من system-architecture-ar.md — تحديث تلقائي عند تعديل ملفات Markdown</p>
+            </div>
+        </div>
+        <div class="badges">
+            <a class="pill accent" href="guide-ar.html">دليل الربط الشامل</a>
+            <span class="pill ok">Filament 4 &amp; 5</span>
+            <span class="pill">Laravel 12 &amp; 13</span>
+        </div>
+    </div>
+</header>
+
+<div class="layout">
+    <aside>
+        <h2>فهرس المحتويات</h2>
+        <ul>
+            <li><a href="#section-1">1. المخطط العام لتدفق الطلبات والمصادقة</a></li>
+            <li><a href="#section-2">2. خريطة تتبّع كل وظيفة (من البداية إلى النهاية)</a></li>
+            <li><a href="#section-3">3. مخطط تدفق المصادقة الثنائية (2FA Flow)</a></li>
+            <li><a href="#section-4">4. جرد الملفات المضافة والمعدّلة حسب الوظيفة</a></li>
+        </ul>
+    </aside>
+
+    <main class="doc-card">
+<p>هذا الدليل مخصّص للمطوّر والمراجع لفهم <strong>نقطة البداية ونقطة النهاية</strong> لكل وظيفة في الباكج، وكيف تتكامل مع Filament 4/5 وLaravel 12/13 من لحظة الإقلاع (<code>Boot</code>) حتى الحفظ في قاعدة البيانات.</p>
+<hr />
+<h2 id="section-1">1. المخطط العام لتدفق الطلبات والمصادقة</h2>
+<div class="mermaid-wrap"><pre class="mermaid">flowchart TD
+    Boot["1. ServiceProvider & Plugin Boot<br/>FilamentPasswordPolicyServiceProvider + PasswordPolicyPlugin"] --> LoginAttempt["2. محاولة تسجيل الدخول<br/>Filament Login / Laravel Auth"]
+
+    LoginAttempt -->|Event: Attempting / Livewire call| LockCheck{"هل الحساب محظور مؤقتًا؟<br/>PasswordPolicyService::ensureLoginNotLockedOut"}
+    LockCheck -->|نعم| LockBlock["منع الدخول + تنبيه خطر + ValidationException<br/>Event: LoginLockedOut"]
+    LockCheck -->|لا| CredCheck{"صحة البريد وكلمة المرور؟"}
+
+    CredCheck -->|خطأ: Event Failed| FailCount["زيادة العداد + تنبيه بالمحاولات المتبقية<br/>PasswordPolicyService::handleFailedLoginAttempt"]
+    FailCount -->|وصل للحد الأقصى| LockBlock
+
+    CredCheck -->|صحيح| MfaChallenge{"هل 2FA مفعلة للنظام والمستخدم؟<br/>Filament MultiFactorChallenge + resolveActiveMfaProviders"}
+    MfaChallenge -->|نعم| VerifyOtp["طلب رمز التطبيق TOTP / رمز البريد OTP"]
+    VerifyOtp -->|ناجح| LoginSuccess["Event: Login<br/>تصفير قفل الدخول + تسجيل login_at في الجلسة"]
+    MfaChallenge -->|لا| LoginSuccess
+
+    LoginSuccess --> ReqMiddleware["3. كل طلب داخل لوحة Filament<br/>Middleware: EnsurePasswordIsChanged"]
+    ReqMiddleware --> Watermark{"هل الجلسة أقدم من watermark؟<br/>shouldTerminateSessionByWatermark"}
+    Watermark -->|نعم| ForceLogout["تسجيل خروج وإلغاء الجلسة"]
+    Watermark -->|لا| CheckPwd{"هل يجب تغيير كلمة المرور؟<br/>shouldForcePasswordChange"}
+
+    CheckPwd -->|نعم| ForcePwdPage["توجيه إلى ForcePasswordChangePage<br/>تحديث password + مسح flag + إنهاء الجلسات الأخرى"]
+    CheckPwd -->|لا| Check2FA{"هل 2FA إجباري ولم يُعد للمستخدم؟<br/>shouldForceTwoFactorSetup"}
+
+    Check2FA -->|نعم| Setup2FAPage["توجيه إلى TwoFactorSetupPage<br/>إعداد App TOTP أو Email OTP ثم متابعة"]
+    Check2FA -->|لا| AllowPanel["السماح بدخول لوحة التحكم"]
+</pre></div>
+<hr />
+<h2 id="section-2">2. خريطة تتبّع كل وظيفة (من البداية إلى النهاية)</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>الوظيفة</th>
+<th>نقطة البداية (Entry Point)</th>
+<th>القلب والمنطق (Core Logic)</th>
+<th>نقطة النهاية (End / Persistence &amp; Events)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>1. الإعدادات المركزية والكاش (29 إعدادًا)</strong></td>
+<td>صفحة <code>PasswordPolicySettingsPage</code><br>(<code>src/Pages/PasswordPolicySettingsPage.php</code>)</td>
+<td><code>PasswordPolicyService::settings()</code> و<code>normalizeSettings()</code> و<code>saveSettings()</code> و<code>validateMfaConfiguration()</code> و<code>getAvailableTwoFactorRoles()</code><br>(<code>src/Services/PasswordPolicyService.php</code>)</td>
+<td>جدول <code>password_policy_settings</code> (<code>PasswordPolicySetting</code>) + الكاش (<code>filament_password_policy:settings</code>) + حدث <code>PasswordPolicySettingsUpdated</code></td>
+</tr>
+<tr>
+<td><strong>2. منع محاولات الدخول الخاطئة (Lockout)</strong></td>
+<td>إرسال نموذج الدخول في Filament (<code>Login::authenticate</code>) أو <code>Auth::attempt</code> عبر مستمعي <code>Attempting</code> و<code>Failed</code> في <code>FilamentPasswordPolicyServiceProvider::packageBooted()</code></td>
+<td><code>ensureLoginNotLockedOut()</code> و<code>handleFailedLoginAttempt()</code> و<code>clearLoginLockout()</code> في <code>PasswordPolicyService</code> (مع تصفير محدد Filament الثابت عند التفعيل)</td>
+<td>الكاش (<code>filament_password_policy:login_lockout:*</code>) + تنبيه تحذير/خطر للمستخدم + <code>ValidationException</code> + حدث <code>LoginLockedOut</code>، ويُصفّر عند <code>Login</code> أو <code>changePassword</code> أو <code>resetPasswordByAdmin</code></td>
+</tr>
+<tr>
+<td><strong>3. المصادقة الثنائية (2FA الاختياري والإجباري — لكل أو أدوار محددة)</strong></td>
+<td>تسجيل المزودين ديناميكيًا في <code>PasswordPolicyPlugin::register()</code> + فحص الوسيط <code>EnsurePasswordIsChanged::handle()</code></td>
+<td><code>resolveActiveMfaProviders()</code> و<code>userMatchesMfaScope()</code> و<code>userMatchesAnyRole()</code> و<code>userHasTwoFactorEnabled()</code> و<code>shouldForceTwoFactorSetup()</code> في <code>PasswordPolicyService</code> + صفحة <code>TwoFactorSetupPage</code> + سمة <code>HasTwoFactorAuthentication</code></td>
+<td>أعمدة <code>app_authentication_secret</code> و<code>app_authentication_recovery_codes</code> و<code>has_email_authentication</code> في جدول <code>users</code> + تحدي الدخول في Filament + صفحة <code>EditProfile</code> (مع حصر الإتاحة والإلزام على الأدوار المحددة عند <code>mfa_scope = roles</code>)</td>
+</tr>
+<tr>
+<td><strong>4. إعادة ضبط 2FA بواسطة المشرف</strong></td>
+<td>زر <code>ResetTwoFactorAction</code> في جدول/صفحة المستخدمين (<code>src/Actions/ResetTwoFactorAction.php</code>)</td>
+<td><code>canResetUserTwoFactor()</code> و<code>resetTwoFactorByAdmin()</code> في <code>PasswordPolicyService</code></td>
+<td>تصفير أعمدة الـ 2FA في جدول <code>users</code> + إشعار نجاح + حدث <code>TwoFactorAuthenticationReset</code> + سجل <code>PASSWORD_POLICY_EVENT</code></td>
+</tr>
+<tr>
+<td><strong>5. إجبار تغيير كلمة المرور (يدوي / أول دخول / بعد 90 يومًا)</strong></td>
+<td>وسيط <code>EnsurePasswordIsChanged::handle()</code> + تقييم <code>shouldForcePasswordChange()</code> و<code>isPasswordExpired()</code></td>
+<td>صفحة <code>ForcePasswordChangePage</code> (<code>src/Pages/ForcePasswordChangePage.php</code>) + مكون <code>PasswordInput</code> + <code>PasswordPolicyService::changePassword()</code></td>
+<td>تحديث <code>password</code> و<code>must_change_password = false</code> و<code>password_changed_at</code> + سجل <code>password_histories</code> + إنهاء الجلسات الأخرى + حدث <code>UserPasswordChanged</code> و<code>ForcePasswordChangeCompleted</code></td>
+</tr>
+<tr>
+<td><strong>6. التحقق من القوة، التوليد، والتاريخ</strong></td>
+<td>مكون <code>PasswordInput::make('password')</code> (<code>src/Forms/Components/PasswordInput.php</code>) أو <code>PasswordPolicy::rules()</code> في API/Profile</td>
+<td><code>PasswordPolicyService::rules()</code> و<code>matchesHistory()</code> و<code>recordHistory()</code> + <code>PasswordGenerator::generate()</code> + واجهة <code>password-strength-indicator.blade.php</code></td>
+<td>تحقق خادمي موحّد + مؤشر قوة فوري (<code>Wire $watch</code> + حدث <code>fpp-password-generated</code>) + حفظ وتقليم <code>password_histories</code></td>
+</tr>
+<tr>
+<td><strong>7. إجراءات المشرف لكلمات المرور</strong></td>
+<td><code>ResetPasswordAction</code> و<code>ForcePasswordChangeAction</code> (<code>src/Actions/</code>)</td>
+<td><code>resetPasswordByAdmin()</code> و<code>forcePasswordChange()</code> في <code>PasswordPolicyService</code> مع تحقق <code>canResetUserPassword()</code> / <code>canForceUserPasswordChange()</code></td>
+<td>تحديث كلمة المرور أو تفعيل <code>must_change_password</code> + إنهاء الجلسات + أحداث <code>AdminPasswordReset</code> / <code>ForcePasswordChangeEnabled</code></td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="section-3">3. مخطط تدفق المصادقة الثنائية (2FA Flow)</h2>
+<div class="mermaid-wrap"><pre class="mermaid">sequenceDiagram
+    actor Admin as مدير النظام
+    actor User as المستخدم
+    participant Settings as PasswordPolicySettingsPage
+    participant Plugin as PasswordPolicyPlugin
+    participant MW as EnsurePasswordIsChanged
+    participant Setup as TwoFactorSetupPage
+    participant Action as ResetTwoFactorAction
+
+    Admin->>Settings: تفعيل mfa_enabled (اختياري أو mfa_required إجباري)
+    Settings->>Settings: validateMfaConfiguration() (التأكد من Trait والأعمدة)
+    Plugin-->>User: تمرير resolveActiveMfaProviders() للوحة ديناميكيًا
+
+    User->>MW: طلب أي صفحة داخل اللوحة
+    MW->>MW: 1) فحص shouldForcePasswordChange() أولاً
+    MW->>MW: 2) فحص shouldForceTwoFactorSetup() ثانيًا
+    alt mfa_required = true ولم يفعّل المستخدم 2FA
+        MW-->>User: إعادة توجيه إلى TwoFactorSetupPage
+        User->>Setup: تفعيل App TOTP أو Email OTP
+        Setup-->>User: ظهور زر المتابعة -> الدخول للوحة
+    else اختياري أو مفعّل مسبقًا
+        MW-->>User: السماح بالوصول + التحدي عند تسجيل الدخول القادم
+    end
+
+    opt فقدان المستخدم لهاتفه
+        Admin->>Action: الضغط على Reset 2FA
+        Action->>Action: resetTwoFactorByAdmin() -> تصفير الأسرار والأكواد
+    end
+</pre></div>
+<hr />
+<h2 id="section-4">4. جرد الملفات المضافة والمعدّلة حسب الوظيفة</h2>
+<h3>الإعداد والأمان العام</h3>
+<ul>
+<li><code>config/filament-password-policy.php</code>: الإعدادات الافتراضية (29 إعدادًا) + أسماء الأعمدة والصلاحيات ومسارات الاستثناء.</li>
+<li><code>src/FilamentPasswordPolicyServiceProvider.php</code>: تسجيل الأوامر، الـ Migrations، وسيط <code>password.policy</code>، ومستمعي <code>Attempting</code> / <code>Failed</code> / <code>Login</code> ومحدد محاولات الدخول.</li>
+<li><code>src/PasswordPolicyPlugin.php</code>: ربط الصفحات (<code>PasswordPolicySettingsPage</code>, <code>ForcePasswordChangePage</code>, <code>TwoFactorSetupPage</code>)، ربط MFA ديناميكيًا، وفرض <code>EnsurePasswordIsChanged</code>.</li>
+</ul>
+<h3>النماذج والسمات وقواعد البيانات</h3>
+<ul>
+<li><code>database/migrations/create_password_policy_settings_table.php.stub</code></li>
+<li><code>database/migrations/add_password_policy_columns_to_users_table.php.stub</code></li>
+<li><code>database/migrations/add_two_factor_columns_to_users_table.php.stub</code> <em>(المصادقة الثنائية)</em></li>
+<li><code>database/migrations/create_password_histories_table.php.stub</code></li>
+<li><code>src/Concerns/HasPasswordPolicy.php</code></li>
+<li><code>src/Concerns/HasTwoFactorAuthentication.php</code> <em>(المصادقة الثنائية)</em></li>
+</ul>
+<h3>الخدمات والأحداث والواجهات</h3>
+<ul>
+<li><code>src/Services/PasswordPolicyService.php</code> و<code>src/Facades/PasswordPolicy.php</code>: المصدر الموحد للتحقق، الحظر، انتهاء الصلاحية، التغيير، التاريخ، الجلسات، والمصادقة الثنائية.</li>
+<li><code>src/Http/Middleware/EnsurePasswordIsChanged.php</code>: حماية الطلبات وLivewire وAPI وروابط المجلدات الفرعية.</li>
+<li><code>src/Pages/PasswordPolicySettingsPage.php</code>، <code>src/Pages/ForcePasswordChangePage.php</code>، <code>src/Pages/TwoFactorSetupPage.php</code>.</li>
+<li><code>src/Actions/ResetPasswordAction.php</code>، <code>src/Actions/ForcePasswordChangeAction.php</code>، <code>src/Actions/ResetTwoFactorAction.php</code>.</li>
+<li><code>src/Events/*</code>: <code>PasswordSetOnUserCreated</code>, <code>UserPasswordChanged</code>, <code>AdminPasswordReset</code>, <code>ForcePasswordChangeEnabled</code>, <code>ForcePasswordChangeCompleted</code>, <code>PasswordPolicySettingsUpdated</code>, <code>LoginLockedOut</code>, <code>TwoFactorAuthenticationReset</code>.</li>
+</ul>
+<h3>الاختبارات (<code>tests/Feature/</code>)</h3>
+<ul>
+<li><code>PasswordValidationAndGeneratorTest.php</code></li>
+<li><code>PasswordPolicySettingsTest.php</code></li>
+<li><code>PasswordOperationsAndHistoryTest.php</code></li>
+<li><code>ForcePasswordChangeAndSessionsTest.php</code></li>
+<li><code>LoginLockoutTest.php</code></li>
+<li><code>TwoFactorAuthenticationTest.php</code></li>
+</ul>
+
+    </main>
+</div>
+
+<script>
+    window.addEventListener('scroll', () => {
+        const doc = document.documentElement;
+        const max = doc.scrollHeight - doc.clientHeight;
+        const scrolled = max > 0 ? (doc.scrollTop / max) * 100 : 0;
+        document.getElementById('read-progress').style.width = scrolled + '%';
+    });
+
+    function copyCode(button) {
+        const pre = button.closest('.code-wrap').querySelector('pre');
+        navigator.clipboard.writeText(pre.innerText).then(() => {
+            const old = button.innerText;
+            button.innerText = '✓';
+            setTimeout(() => button.innerText = old, 1400);
+        });
+    }
+</script>
+<script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({
+        startOnLoad: true,
+        theme: 'dark',
+        securityLevel: 'loose',
+        themeVariables: {
+            primaryColor: '#1e293b',
+            primaryTextColor: '#f8fafc',
+            primaryBorderColor: '#f59e0b',
+            lineColor: '#10b981',
+            secondaryColor: '#0f172a',
+            tertiaryColor: '#111827',
+            fontFamily: 'Cairo, sans-serif'
+        }
+    });
+</script>
+</body>
+</html>

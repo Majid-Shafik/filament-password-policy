@@ -1,0 +1,40 @@
+name: Sync Docs HTML from Markdown
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docs/*.md'
+      - 'scripts/build-docs.php'
+
+permissions:
+  contents: write
+
+jobs:
+  build-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Generate HTML docs from docs/*.md
+        run: php scripts/build-docs.php
+
+      - name: Commit updated HTML documentation
+        run: |
+          if [ -n "$(git status --porcelain docs/*.html)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/*.html
+            git commit -m "chore(docs): auto-sync HTML docs from Markdown [skip ci]"
+            git push
+          fi
