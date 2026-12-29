@@ -96,6 +96,8 @@ return [
     */
     'force_change' => [
         'enabled' => true,
+        // ISO 8601 start date for config-only expiration, before any policy is saved.
+        'expiration_started_at' => null,
         'slug' => 'force-password-change',
         'except_routes' => [
             'logout',
@@ -187,6 +189,7 @@ return [
         'mfa_enabled' => false,
         'mfa_scope' => 'all',
         'mfa_roles' => [],
+        'mfa_challenge_outside_scope' => false,
         'mfa_required' => false,
         'mfa_allow_app' => true,
         'mfa_allow_email' => true,

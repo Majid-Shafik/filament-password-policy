@@ -114,7 +114,7 @@ abstract class TestCase extends Orchestra
         foreach ([
             __DIR__.'/../database/migrations/create_password_policy_settings_table.php.stub',
             __DIR__.'/../database/migrations/add_password_policy_columns_to_users_table.php.stub',
-            __DIR__.'/../database/migrations/add_two_factor_columns_to_users_table.php.stub',
+            __DIR__.'/../database/migrations/add_filament_password_policy_two_factor_columns_to_users_table.php.stub',
             __DIR__.'/../database/migrations/create_password_histories_table.php.stub',
         ] as $stub) {
             $migration = include $stub;

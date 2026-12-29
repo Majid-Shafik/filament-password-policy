@@ -4,8 +4,10 @@ namespace MajidShafik\FilamentPasswordPolicy\Tests\Feature;
 
 use Filament\Auth\Pages\Login as FilamentLogin;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use MajidShafik\FilamentPasswordPolicy\Events\LoginLockedOut;
@@ -100,7 +102,7 @@ class LoginLockoutTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_max_attempts_above_filament_default_five_is_honored_and_supports_arabic_alerts(): void
+    public function test_account_limit_above_five_survives_filaments_ip_window_and_supports_arabic_alerts(): void
     {
         app()->setLocale('ar');
 
@@ -111,12 +113,11 @@ class LoginLockoutTest extends TestCase
             'login_lockout_minutes' => 15,
         ]));
 
-        $user = $this->makeUser([
+        $this->makeUser([
             'email' => 'arabic-lock@example.com',
             'password' => 'Secret#999',
         ]);
 
-        // 5 wrong attempts should still allow a 6th attempt (not blocked by Filament's hardcoded rateLimit(5))
         for ($i = 1; $i <= 5; $i++) {
             Livewire::test(FilamentLogin::class)
                 ->fillForm([
@@ -130,7 +131,16 @@ class LoginLockoutTest extends TestCase
 
         $this->assertFalse($service->isLoginLockedOut(['email' => 'arabic-lock@example.com'], 'web'));
 
-        // 6th wrong attempt triggers Arabic lockout alert
+        // Filament throttles this IP even when the next submission targets another account.
+        Livewire::test(FilamentLogin::class)
+            ->fillForm(['email' => 'other@example.com', 'password' => 'Wrong#6'])
+            ->call('authenticate')
+            ->assertHasNoFormErrors()
+            ->assertNotified(__('filament-panels::auth/pages/login.notifications.throttled.title'));
+
+        $this->travel(61)->seconds();
+
+        // The account counter survives the IP limit's expiry.
         Livewire::test(FilamentLogin::class)
             ->fillForm([
                 'email' => 'arabic-lock@example.com',
@@ -141,6 +151,41 @@ class LoginLockoutTest extends TestCase
             ->assertNotified('تم منع تسجيل الدخول مؤقتًا');
 
         $this->assertTrue($service->isLoginLockedOut(['email' => 'arabic-lock@example.com'], 'web'));
+    }
+
+    public function test_concurrent_failed_logins_read_the_latest_counter_after_acquiring_the_cache_lock(): void
+    {
+        Event::fake([LoginLockedOut::class]);
+        $service = app(PasswordPolicyService::class);
+        $service->saveSettings(array_merge($service->defaults(), [
+            'lockout_on_failed_logins' => true,
+            'max_failed_login_attempts' => 2,
+        ]));
+
+        $credentials = ['email' => 'concurrent@example.com'];
+        $key = config('filament-password-policy.login_lockout.cache_prefix').hash('sha256', 'web|concurrent@example.com');
+        $lock = Cache::lock($key.':lock', 10);
+        $this->assertTrue($lock->get());
+
+        // Finish the first request while the second waits for the same account lock.
+        Sleep::fake();
+        Sleep::whenFakingSleep(function () use ($key, $lock): void {
+            Cache::put($key, ['attempts' => 1, 'locked_until' => null], 900);
+            $lock->release();
+        });
+
+        try {
+            $service->handleFailedLoginAttempt($credentials, guard: 'web');
+            $this->fail('Expected the second failure to lock the account.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('email', $e->errors());
+        } finally {
+            Sleep::fake(false);
+            $lock->release();
+        }
+
+        $this->assertTrue($service->isLoginLockedOut($credentials, 'web'));
+        Event::assertDispatchedTimes(LoginLockedOut::class, 1);
     }
 
     public function test_standard_auth_attempt_lockout_resets_on_login_and_admin_password_reset_and_skips_when_disabled(): void

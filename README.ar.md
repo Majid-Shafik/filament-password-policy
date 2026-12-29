@@ -17,7 +17,7 @@
 
 ## المميزات الرئيسية
 
-- **صفحة إعدادات مركزية (`PasswordPolicySettingsPage`)**: إدارة 29 إعدادًا في 6 أقسام منظمة مع التخزين في قاعدة البيانات والكاش والتحديث التلقائي، والإظهار الشرطي، وزر استعادة الإعدادات الافتراضية مع رسالة تأكيد.
+- **صفحة إعدادات مركزية (`PasswordPolicySettingsPage`)**: إدارة 30 إعدادًا في 6 أقسام منظمة مع التخزين في قاعدة البيانات والكاش والتحديث التلقائي، والإظهار الشرطي، وزر استعادة الإعدادات الافتراضية مع رسالة تأكيد.
 - **مصدر موحد للتحقق والعمليات (`PasswordPolicy` / `PasswordPolicyService`)**: تطبيق القواعد على مستوى الخادم في واجهات Filament والملف الشخصي واستعادة كلمة المرور وواجهات API دون تكرار.
 - **مولد كلمات مرور آمن تشفيريًا (`PasswordGenerator`)**: يعتمد `random_int()` بطول افتراضي 20 حرفًا وينتج كلمات مرور قوية حتى عند تعطيل فرض القوة.
 - **مكون حقل موحد (`PasswordInput::make('password')`)**: يدعم الإظهار/الإخفاء، زر التوليد، زر النسخ، مؤشر قوة مرئي من 4 مقاطع مع قائمة الشروط، حقل التأكيد التلقائي، والحفاظ على كلمة المرور الحالية عند ترك الحقل فارغًا أثناء التعديل.
@@ -78,7 +78,11 @@ php artisan password-policy:install
 php artisan migrate
 ```
 
-> **ملاحظة:** لا يتم إجبار المستخدمين الحاليين تلقائيًا على تغيير كلمات مرورهم عند التثبيت أو تعديل الإعدادات.
+> [شرح الملاحظات التسع والإصلاحات وتعليمات الترقية](https://github.com/Majid-Shafik/filament-password-policy/blob/v1.3.1/docs/security-review-ar.html)
+>
+> يتوقف أمر التثبيت عند فشل أي خطوة. تحتفظ القوالب الجديدة بالجداول والأعمدة عند التراجع. راجع نسخ الترحيلات المنشورة سابقًا قبل التراجع.
+>
+> انتهاء الصلاحية معطل افتراضيًا. عند تفعيله يُعتمد تاريخ آخر تغيير معروف. للحسابات التي تفتقده تبدأ المدة من تاريخ تفعيل السياسة وحفظها أو إنشاء الحساب، أيهما أحدث. للسياسات القديمة المفعّلة يُعتمد آخر تحديث للإعدادات عند غياب تاريخ التفعيل. عند الاعتماد على ملف الإعدادات وحده، حدّد تاريخًا ثابتًا بصيغة ISO 8601 في `force_change.expiration_started_at` للحسابات التي تفتقد التاريخ.
 
 ---
 
@@ -178,6 +182,22 @@ use MajidShafik\FilamentPasswordPolicy\Actions\ResetTwoFactorAction;
 
 ## المصادقة الثنائية الاختيارية والإجبارية (2FA / MFA)
 
+### الترقية إلى v1.3.1 والتوافق مع Laravel Fortify
+
+راجع صلاحيات المشرفين قبل الترقية. صلاحية تعديل المستخدم وحدها لم تعد تكفي لإعادة تعيين كلمة المرور أو المصادقة. تأكد من دعم مخزن قفل الدخول للأقفال المشتركة. إذا كنت تستخدم Fortify، احتفظ بالسمة والحقول الخاصة به وأضف حقول Filament بشكل مستقل.
+
+```bash
+composer update majid-shafik/filament-password-policy
+php artisan vendor:publish --tag=filament-password-policy-migrations
+php artisan migrate:status
+```
+
+تحقق من ظهور `add_filament_password_policy_two_factor_columns_to_users_table`. اترك ملف `add_two_factor_columns_to_users_table` القديم كما هو ولا تستخدم `--force`. يضيف الملف الجديد أعمدة الحزمة الناقصة فقط ويحافظ على بيانات Fortify. إذا كانت الأعمدة موجودة فلن يكررها.
+
+راجع جميع الترحيلات المعلّقة قبل تنفيذ `php artisan migrate` لأن الأمر يشغّلها جميعًا.
+
+### تهيئة المستخدم
+
 لتفعيل دعم المصادقة الثنائية في مشروعك، أضف واجهات Filament والسمة `HasTwoFactorAuthentication` إلى `App\Models\User` مع التأكد من تفعيل `->profile()` في لوحة Filament وتشغيل الـ Migrations:
 
 ```php
@@ -192,8 +212,12 @@ class User extends Authenticatable implements HasAppAuthentication, HasAppAuthen
 {
     use HasPasswordPolicy;
     use HasTwoFactorAuthentication;
+
+    protected $hidden = ['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes'];
 }
 ```
+
+تخفي السمة حقلي السر والاسترداد تلقائيًا، بما فيهما الأسماء المخصصة. احتفظ بالحقول المخفية الأخرى في نموذجك. عند إدارة المصادقة عبر الحزمة يسري نطاق الأدوار على الإعداد والدخول. يتيح خيار `mfa_challenge_outside_scope` الاستمرار بطلب الرمز ممن فعّلوه ثم خرجوا من النطاق. تحتفظ السياسات القديمة المفعّلة بهذا السلوك عند الترقية. إيقاف الخيار يسمح لهؤلاء بالدخول دون رمز ويحفظ وسائل المصادقة المسجلة.
 
 بعد ذلك يستطيع مدير النظام من صفحة **سياسة كلمات المرور** تفعيل المصادقة الثنائية، واختيار نطاق التطبيق (**كل الأدوار الوظيفية** أو **أدوار وظيفية محددة**)، وتحديد ما إذا كانت اختيارية أم إجبارية، واختيار الطرق المسموحة (تطبيق المصادقة / البريد)، كما يستطيع المشرف إعادة ضبط 2FA لأي مستخدم عبر `ResetTwoFactorAction`.
 
@@ -222,10 +246,13 @@ $request->validate([
     'password' => ['required', ...(PasswordPolicy::get('require_password_confirmation') ? ['confirmed'] : []), ...PasswordPolicy::rules()],
 ]);
 
+$credentials = $request->only('email', 'password', 'password_confirmation', 'token');
 Password::broker()->reset($credentials, function ($user, string $password) use ($request): void {
     PasswordPolicy::resetPasswordViaBroker($user, $password, $request);
 });
 ```
+
+بعد التحقق من رمز الاستعادة وتحديد المستخدم، تفحص الخدمة كلمة المرور الحالية والسجل والقوة حسب السياسة قبل الحفظ. عند تفعيل منع إعادة الاستخدام يجب توفر جدول السجل. عالج رسائل التحقق وحالة الاستعادة في التطبيق.
 
 - **واجهات API**:
 
@@ -241,7 +268,9 @@ $result = PasswordPolicy::changePassword($user, $validated['password'], $request
 
 - **تعدد اللوحات والـ Guards**: سجّل `PasswordPolicyPlugin::make()` في كل لوحة، ويمكنك تعطيل صفحة الإعدادات في اللوحات الثانوية عبر `->settingsPage(enabled: false)`.
 - **استثناء حسابات SSO**: عرّف دالة `usesExternalPassword(): bool` في `User` أو مرّر `->excludeExternalUsersUsing(fn ($user) => filled($user->central_user_id))`.
-- **Filament Shield**: تتحقق الباكج من الصلاحيات `manage_password_policy` و`reset_user_password` و`force_user_password_change` و`reset_user_two_factor` (أو بوابة `update` على المستخدم) بدون أسماء أدوار ثابتة.
+- **الصلاحيات** تتطلب إدارة الإعدادات `manage_password_policy`. لكل إجراء صلاحية مستقلة، وهي `reset_user_password` و`force_user_password_change` و`reset_user_two_factor`. عند تعريف سياسة لنموذج المستخدم أو بوابة `update` يجب أن تسمح أيضًا بتعديل الحساب المستهدف. يستمر استثناء دور المدير الأعلى المعيّن صراحة.
+- **تقييد المحاولات** يبقى حد Filament لعنوان الشبكة فعالًا مع حد الحساب. يتطلب قفل الحساب ذاكرة مؤقتة مشتركة تدعم الأقفال الذرية، مع جدول الأقفال عند استخدام قاعدة البيانات.
+- **الجلسات** عند تعدد مصادر الحسابات يطبق الوسيط قرار الإنهاء عند أول طلب محمي، دون حذف صفوف الجلسات بناءً على رقم المستخدم وحده.
 - **Activity Log**: استمع لأحداث Laravel الثمانية (`PasswordSetOnUserCreated`, `UserPasswordChanged`, `AdminPasswordReset`, `ForcePasswordChangeEnabled`, `ForcePasswordChangeCompleted`, `PasswordPolicySettingsUpdated`, `LoginLockedOut`, `TwoFactorAuthenticationReset`) — لا تحمل أي منها كلمات مرور أو أسرارًا أو قيمًا مشفرة.
 
 ---
@@ -255,7 +284,7 @@ $result = PasswordPolicy::changePassword($user, $validated['password'], $request
 
 ---
 
-## جدول الإعدادات الـ 29 والقيم الافتراضية
+## جدول الإعدادات الـ 30 والقيم الافتراضية
 
 | الإعداد | المفتاح | القيمة الافتراضية |
 |---|---|---|
@@ -284,6 +313,7 @@ $result = PasswordPolicy::changePassword($user, $validated['password'], $request
 | تفعيل المصادقة الثنائية (2FA) | `mfa_enabled` | `لا` (`false`) |
 | نطاق تطبيق المصادقة الثنائية | `mfa_scope` | `'all'` |
 | الأدوار الوظيفية المستهدفة | `mfa_roles` | `[]` |
+| طلب الرمز من المسجلين خارج الأدوار المحددة | `mfa_challenge_outside_scope` | `لا` (`false`) |
 | إجبار جميع المستخدمين على المصادقة الثنائية | `mfa_required` | `لا` (`false`) |
 | السماح بتطبيق المصادقة (TOTP / QR Code) | `mfa_allow_app` | `نعم` (`true`) |
 | السماح برمز التحقق عبر البريد الإلكتروني | `mfa_allow_email` | `نعم` (`true`) |
@@ -293,5 +323,5 @@ $result = PasswordPolicy::changePassword($user, $validated['password'], $request
 
 ## التحديث والإزالة الآمنة
 
-- **التحديث**: `composer update majid-shafik/filament-password-policy` ثم `php artisan optimize:clear`.
+- **التحديث** راجع الصلاحيات والترحيلات المنشورة، ثم حدّث إعدادات التطبيق المخزنة مؤقتًا واستدعِ `PasswordPolicy::clearCache()` لتحديث سياسة الحزمة فقط. تجنّب مسح مخزن الجلسات وقرارات الإنهاء والحظر.
 - **الإزالة الآمنة**: أزل `PasswordPolicyPlugin::make()` ومكونات/إجراءات الباكج من الكود، ثم نفّذ `composer remove majid-shafik/filament-password-policy`. تبقى كلمات المرور الحالية للمستخدمين سليمة تمامًا.

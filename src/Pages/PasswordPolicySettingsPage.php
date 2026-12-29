@@ -358,6 +358,11 @@ class PasswordPolicySettingsPage extends Page
                                 ->required()
                                 ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled') && $get('mfa_scope') === 'roles')
                                 ->columnSpanFull(),
+                            Toggle::make('mfa_challenge_outside_scope')
+                                ->label(__('filament-password-policy::password-policy.settings.fields.mfa_challenge_outside_scope.label'))
+                                ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_challenge_outside_scope.helper'))
+                                ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled') && $get('mfa_scope') === 'roles')
+                                ->columnSpanFull(),
                             Toggle::make('mfa_required')
                                 ->label(__('filament-password-policy::password-policy.settings.fields.mfa_required.label'))
                                 ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_required.helper'))

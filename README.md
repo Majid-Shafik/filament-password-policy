@@ -17,7 +17,7 @@ A unified, lightweight, and extensible **Password Policy Management** plugin for
 
 ## Key Features
 
-- **Centralized Settings Page (`PasswordPolicySettingsPage`)**: Configure 29 policy rules in 6 organized sections with cached reads, automatic cache invalidation, conditional controls, and a confirmation-guarded **Restore Defaults** action.
+- **Centralized Settings Page (`PasswordPolicySettingsPage`)**: Configure 30 policy rules in 6 organized sections with cached reads, automatic cache invalidation, conditional controls, and a confirmation-guarded **Restore Defaults** action.
 - **Single Source of Truth (`PasswordPolicy` / `PasswordPolicyService`)**: Reuse identical server-side validation rules and lifecycle operations across Filament forms, custom profile pages, forgot-password controllers, and REST APIs.
 - **CSPRNG `PasswordGenerator`**: Generates cryptographically secure random passwords (`random_int`), defaulting to 20 characters, always satisfying complexity rules even when strong-password enforcement is turned off.
 - **Drop-In `PasswordInput` Component**: `PasswordInput::make('password')` with reveal toggle, generate button, copy-to-clipboard button, live 4-segment strength meter, rule checklist, auto-filled confirmation, and blank-password preservation on edit.
@@ -93,7 +93,9 @@ Review `config/filament-password-policy.php` (especially `user_key_type` if your
 php artisan migrate
 ```
 
-> **Note:** Existing users keep `must_change_password = false` by default and are never forced to change passwords retroactively upon installation or policy updates.
+> **Upgrading to v1.3.1** — [Arabic review and upgrade notes](https://github.com/Majid-Shafik/filament-password-policy/blob/v1.3.1/docs/security-review-ar.html). New migration templates retain tables and columns on rollback. Check previously published copies separately. The installer stops on a failed publish or migration.
+>
+> Expiration is off by default. When enabled, a recorded change date takes precedence. For accounts without one, the period starts when the policy is saved or the account is created, whichever is later. For an already active legacy policy the last settings update provides the initial reference. Config-only installations should set `force_change.expiration_started_at` to a fixed ISO 8601 timestamp for undated accounts.
 
 ---
 
@@ -219,6 +221,8 @@ class User extends Authenticatable implements HasAppAuthentication, HasAppAuthen
     use HasPasswordPolicy;
     use HasTwoFactorAuthentication;
 
+    protected $hidden = ['password', 'remember_token', 'app_authentication_secret', 'app_authentication_recovery_codes'];
+
     protected function casts(): array
     {
         return [
@@ -233,8 +237,15 @@ class User extends Authenticatable implements HasAppAuthentication, HasAppAuthen
 }
 ```
 
-2. Ensure the published migrations (including `add_two_factor_columns_to_users_table`) are migrated (`php artisan migrate`) and enable `->profile()` on your Filament panel so users can manage optional 2FA in their profile.
+2. Publish the migrations with `php artisan vendor:publish --tag=filament-password-policy-migrations`. Review pending migrations before running `php artisan migrate`. Enable `->profile()` on your panel so users can manage optional 2FA.
+
+   The new `add_filament_password_policy_two_factor_columns_to_users_table` migration has a distinct name to avoid collisions with Laravel Fortify. Keep any previously published `add_two_factor_columns_to_users_table` file unchanged. Do not use `--force`. The new migration adds only missing package columns and preserves existing credentials.
+
+The trait hides the configured secret and recovery fields when serializing the user. Keep existing hidden attributes when adapting the example.
+
 3. In **Password Policy** settings, enable `mfa_enabled`, choose `mfa_scope` (**All job roles** or **Specific job roles only** with `mfa_roles`), and optionally enable `mfa_required` (redirects scoped users without 2FA to `TwoFactorSetupPage`). External SSO accounts (`usesExternalPassword()`) are automatically exempt, and you can also customize scope via `PasswordPolicyPlugin::make()->requireTwoFactorUsing(...)`.
+
+With package-managed MFA, the selected roles govern enrollment and login. Turn on `mfa_challenge_outside_scope` to continue challenging enrolled accounts outside those roles. Previously enabled policies retain this behavior on upgrade. Turning it off allows these accounts to sign in without the challenge and preserves their saved methods.
 4. Use `ResetTwoFactorAction::make()` on `UsersTable` so admins can reset a user's 2FA if they lose access to their authenticator device.
 
 ---
@@ -261,7 +272,7 @@ PasswordPolicy::changePassword($user, $plainPassword, request(), filament()->get
 
 ## Forgot Password Integration
 
-Inside your `ResetPasswordController` / password broker callback:
+The broker identifies the account from a valid token. The service then checks the current password, configured history and strength rules before writing. Handle Laravel validation errors and the broker status in your controller. Keep the history table available when reuse prevention is enabled.
 
 ```php
 use Illuminate\Support\Facades\Password;
@@ -360,9 +371,13 @@ PasswordPolicyPlugin::make()
 The package checks permissions without hardcoding role names:
 
 - Settings page: `manage_password_policy` (or custom via `->permission(...)` or `->canAccessSettings(...)`).
-- Admin password reset: `reset_user_password` (falls back to `Gate::allows('update', $targetUser)`).
-- Manual force change: `force_user_password_change` (falls back to `reset_user_password` / `update` policy).
-- Admin 2FA reset: `reset_user_two_factor` (falls back to `reset_user_password` / `update` policy).
+- Admin password reset requires `reset_user_password`.
+- Manual force change requires `force_user_password_change`.
+- Admin 2FA reset requires `reset_user_two_factor`.
+
+Each action requires its own permission. If a user policy or an `update` gate exists, it must also allow updating the target. Check role assignments before upgrading. An explicitly configured super-admin role remains an override.
+
+Filament's IP throttle stays active alongside the account lockout. Use a shared cache store with atomic locks for lockout, including the locks table when using the database cache driver.
 
 With **Filament Shield**, simply publish or create those permissions and assign them to the desired roles, or map `->permission('View:PasswordPolicySettingsPage')` on the plugin.
 
@@ -389,14 +404,14 @@ Listen to any event in `EventServiceProvider` / `AppServiceProvider` to record e
 
 | Authentication Mechanism | Behavior on Password Change / Admin Reset |
 | --- | --- |
-| `database` Session Driver | Deletes other/all user rows from `sessions` table + writes cache watermark + preserves/regenerates current session (`password_hash_{guard}`). |
+| `database` Session Driver | Deletes rows by user ID only for a single verified Eloquent source. When sources differ, the middleware checks account-specific revocations on the next protected request. |
 | `file` / `redis` / `array` / `cookie` Session Drivers | Writes cache watermark (`force_logout_at`) checked by `EnsurePasswordIsChanged` middleware + rotates `remember_token`. |
 | API Tokens (e.g. Sanctum `HasApiTokens`) | Revokes `$user->tokens()->delete()` when `sessions.revoke_api_tokens` is enabled. |
 | Custom Stateless Guards (JWT without blocklist) | Returns `['supported' => false, 'terminated' => false, 'notes' => '...']` — never falsely claims termination. |
 
 ---
 
-## All 29 Settings & Defaults
+## All 30 Settings & Defaults
 
 | Setting | Key | Default |
 | --- | --- | --- |
@@ -425,6 +440,7 @@ Listen to any event in `EventServiceProvider` / `AppServiceProvider` to record e
 | Enable two-factor authentication (2FA) | `mfa_enabled` | `false` |
 | Apply 2FA to (`all` / `roles`) | `mfa_scope` | `'all'` |
 | Target job roles | `mfa_roles` | `[]` |
+| Challenge enrolled accounts outside the selected roles | `mfa_challenge_outside_scope` | `false` |
 | Require two-factor authentication for all users | `mfa_required` | `false` |
 | Allow Authenticator App (TOTP / QR Code) | `mfa_allow_app` | `true` |
 | Allow Email verification code (OTP) | `mfa_allow_email` | `true` |
@@ -434,7 +450,19 @@ Listen to any event in `EventServiceProvider` / `AppServiceProvider` to record e
 
 ## Upgrading & Safe Removal
 
-- **Upgrading**: Run `composer update majid-shafik/filament-password-policy`, clear cache (`php artisan optimize:clear`), and check `CHANGELOG.md` for any new migrations.
+### Upgrading to v1.3.1
+
+Check each administrator's action-specific permissions and the host user policy first. A generic user update grant alone no longer allows credential resets. Ensure the shared lockout cache supports locks. Review the MFA settings for enrolled users outside the selected roles.
+
+```bash
+composer update majid-shafik/filament-password-policy
+php artisan vendor:publish --tag=filament-password-policy-migrations
+php artisan migrate:status
+```
+
+Keep the old migrations in place. Review all pending migrations before running `php artisan migrate`. If the app uses Fortify, keep its trait and credential fields separate from the Filament MFA fields.
+
+- **Upgrading** — Review the permissions, existing migration copies and MFA options first. Rebuild cached configuration as appropriate and call `PasswordPolicy::clearCache()` to refresh settings. Avoid flushing the shared store containing session revocations and lockouts. Register the middleware on every protected panel.
 - **Safe Removal**:
   1. Remove `PasswordPolicyPlugin::make()` from your `PanelProvider` and remove `PasswordInput` / action usages from your resources.
   2. Run `composer remove majid-shafik/filament-password-policy`.

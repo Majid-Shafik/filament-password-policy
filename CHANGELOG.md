@@ -2,6 +2,27 @@
 
 All notable changes to `majid-shafik/filament-password-policy` will be documented in this file.
 
+## v1.3.1 - 2026-12-29
+
+### Upgrading to v1.3.1
+
+Review the new permission checks and the non-destructive rollback behavior before upgrading. Use `composer update majid-shafik/filament-password-policy`, then publish migrations without `--force`. Check all pending migrations before applying them.
+
+### Security and compatibility
+
+- Publish the MFA migration under a package-specific name so Fortify's existing migration cannot block publication or be overwritten. Republish migrations on upgrade and keep the old files in place.
+- Hide the configured MFA secret and recovery codes during Eloquent serialization.
+- Validate password strength and reuse against the persisted account on changes, administrator resets and broker resets. History enforcement requires its table.
+- Preserve schema and data when rolling back the four migration templates. Review already published copies before rollback.
+- Apply the login candidate's role scope to package-managed MFA. The new `mfa_challenge_outside_scope` setting preserves challenges for previously enabled policies on upgrade.
+- Give accounts with no recorded change a grace period when enabling expiration. Previously active policies fall back to their last settings update.
+- Require distinct administrator permissions and respect host account update restrictions. Review grants before upgrading.
+- Retain Filament's IP throttle and serialize failed-attempt counter updates. Lockout requires a cache store supporting atomic locks.
+- Scope session revocation to the account source and ID. For multiple sources, protect all panels with the middleware.
+- Stop installation at the first failed subcommand and propagate its status.
+
+See the [Arabic review and upgrade checklist](https://github.com/Majid-Shafik/filament-password-policy/blob/v1.3.1/docs/security-review-ar.html).
+
 ## v1.3.0 - 2026-12-29
 
 ### Added

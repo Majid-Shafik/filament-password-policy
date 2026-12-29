@@ -63,7 +63,7 @@ return [
             ],
             'force_change_after_days' => [
                 'label' => 'Force password change after specific days',
-                'helper' => 'Automatically require users to change their password once it reaches the configured expiration age.',
+                'helper' => 'Count from the last recorded change. If unknown, the grace period starts when expiration is enabled and saved.',
             ],
             'password_expiration_days' => [
                 'label' => 'Password expiration period (days)',
@@ -142,6 +142,10 @@ return [
                 'helper' => 'Select or enter the role names to which two-factor authentication applies.',
                 'placeholder' => 'Add role name (e.g. super_admin, finance)',
             ],
+            'mfa_challenge_outside_scope' => [
+                'label' => 'Challenge enrolled users outside the selected roles',
+                'helper' => 'When disabled, users who leave the selected roles can sign in without a code. Their enrolled methods are retained.',
+            ],
             'mfa_required' => [
                 'label' => 'Require two-factor authentication for all users',
                 'helper' => 'Force local-account users to set up at least one 2FA method before accessing the system (external SSO accounts are exempt).',
@@ -200,6 +204,7 @@ return [
         'max_bytes_exceeded' => 'The password exceeds the maximum supported length of :max bytes for the hashing algorithm.',
         'cannot_reuse_current' => 'You cannot reuse your current password as the new password.',
         'cannot_reuse_history' => 'You cannot reuse any of your last :count previous passwords.',
+        'history_unavailable' => 'Password history is unavailable. Contact your administrator.',
         'external_account_blocked' => 'This account is managed by an external identity provider and cannot be forced to change a local password.',
         'unauthorized' => 'You are not authorized to perform this action.',
         'mfa_no_method_selected' => 'At least one two-factor authentication method (Authenticator App or Email) must be enabled.',

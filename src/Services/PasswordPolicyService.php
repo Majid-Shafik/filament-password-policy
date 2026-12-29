@@ -3,19 +3,18 @@
 namespace MajidShafik\FilamentPasswordPolicy\Services;
 
 use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 use Closure;
 use DateTimeInterface;
-use Filament\Auth\MultiFactor\App\AppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
 use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
 use Filament\Auth\MultiFactor\Contracts\MultiFactorAuthenticationProvider;
 use Filament\Auth\MultiFactor\Email\Contracts\HasEmailAuthentication;
-use Filament\Auth\MultiFactor\Email\EmailAuthentication;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -31,6 +30,8 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
+use MajidShafik\FilamentPasswordPolicy\Auth\ScopedAppAuthentication;
+use MajidShafik\FilamentPasswordPolicy\Auth\ScopedEmailAuthentication;
 use MajidShafik\FilamentPasswordPolicy\Events\AdminPasswordReset;
 use MajidShafik\FilamentPasswordPolicy\Events\ForcePasswordChangeCompleted;
 use MajidShafik\FilamentPasswordPolicy\Events\ForcePasswordChangeEnabled;
@@ -60,7 +61,7 @@ class PasswordPolicyService
     ) {}
 
     /**
-     * Default values for all 29 password policy settings.
+     * Default password policy settings.
      *
      * @return array<string, int|bool|string|list<string>>
      */
@@ -94,6 +95,8 @@ class PasswordPolicyService
             'mfa_enabled' => (bool) ($configured['mfa_enabled'] ?? false),
             'mfa_scope' => $this->normalizeMfaScope($configured['mfa_scope'] ?? 'all'),
             'mfa_roles' => $this->normalizeMfaRoles($configured['mfa_roles'] ?? []),
+            // Published v1 configuration files have no separate challenge setting.
+            'mfa_challenge_outside_scope' => (bool) ($configured['mfa_challenge_outside_scope'] ?? $configured['mfa_enabled'] ?? false),
             'mfa_required' => (bool) ($configured['mfa_required'] ?? false),
             'mfa_allow_app' => (bool) ($configured['mfa_allow_app'] ?? true),
             'mfa_allow_email' => (bool) ($configured['mfa_allow_email'] ?? true),
@@ -134,7 +137,11 @@ class PasswordPolicyService
                         return $defaults;
                     }
 
-                    return $this->normalizeSettings($record->settings);
+                    $stored = $record->settings;
+                    // Pre-upgrade policies challenged enrolled accounts regardless of their role.
+                    $stored['mfa_challenge_outside_scope'] ??= (bool) ($stored['mfa_enabled'] ?? false);
+
+                    return $this->withExpirationStart($this->normalizeSettings($stored), $record);
                 }
             );
         } catch (Throwable) {
@@ -194,6 +201,7 @@ class PasswordPolicyService
             'mfa_enabled' => (bool) ($input['mfa_enabled'] ?? $defaults['mfa_enabled']),
             'mfa_scope' => $this->normalizeMfaScope($input['mfa_scope'] ?? $defaults['mfa_scope']),
             'mfa_roles' => $this->normalizeMfaRoles($input['mfa_roles'] ?? $defaults['mfa_roles']),
+            'mfa_challenge_outside_scope' => (bool) ($input['mfa_challenge_outside_scope'] ?? $defaults['mfa_challenge_outside_scope']),
             'mfa_required' => (bool) ($input['mfa_required'] ?? $defaults['mfa_required']),
             'mfa_allow_app' => (bool) ($input['mfa_allow_app'] ?? $defaults['mfa_allow_app']),
             'mfa_allow_email' => (bool) ($input['mfa_allow_email'] ?? $defaults['mfa_allow_email']),
@@ -224,6 +232,10 @@ class PasswordPolicyService
         }
 
         $record = PasswordPolicySetting::query()->first() ?? new PasswordPolicySetting;
+        if (! isset($input['mfa_challenge_outside_scope']) && ($record->settings['mfa_enabled'] ?? false)) {
+            $normalized['mfa_challenge_outside_scope'] = $record->settings['mfa_challenge_outside_scope'] ?? true;
+        }
+        $normalized = $this->withExpirationStart($normalized, $record);
         $record->fill([
             'settings' => $normalized,
             'updated_by_id' => $actor !== null ? (string) $actor->getAuthIdentifier() : null,
@@ -261,6 +273,7 @@ class PasswordPolicyService
         $defaults = $this->defaults();
 
         $record = PasswordPolicySetting::query()->first() ?? new PasswordPolicySetting;
+        $defaults = $this->withExpirationStart($defaults, $record);
         $record->fill([
             'settings' => $defaults,
             'updated_by_id' => $actor !== null ? (string) $actor->getAuthIdentifier() : null,
@@ -275,6 +288,19 @@ class PasswordPolicyService
         $this->logEvent('password_policy_settings_reset', null, $actor);
 
         return $defaults;
+    }
+
+    private function withExpirationStart(array $settings, PasswordPolicySetting $record): array
+    {
+        if ($settings['force_change_after_days']) {
+            // Only trust persisted state. Editing unrelated settings must not extend the grace period.
+            $previous = ($record->settings['force_change_after_days'] ?? false)
+                ? ($record->settings['expiration_started_at'] ?? $record->updated_at?->toIso8601String())
+                : null;
+            $settings['expiration_started_at'] = $previous ?? now()->toIso8601String();
+        }
+
+        return $settings;
     }
 
     public function clearCache(): void
@@ -349,10 +375,6 @@ class PasswordPolicyService
             if (is_int($lockedUntil) && $lockedUntil > $now) {
                 return max(1, $lockedUntil - $now);
             }
-
-            if ($lockedUntil !== null && (int) $lockedUntil <= $now) {
-                $cache->forget($cacheKey);
-            }
         }
 
         return 0;
@@ -395,11 +417,6 @@ class PasswordPolicyService
         }
 
         $resolvedGuard = $guard ?: $this->resolveGuardName();
-        $existingRemaining = $this->getLoginLockoutRemainingSeconds($credentials, $resolvedGuard);
-        if ($existingRemaining > 0) {
-            $this->throwLoginLockoutException($credentials, $existingRemaining, $errorKey);
-        }
-
         $settings = $this->settings();
         $maxAttempts = max(1, (int) $settings['max_failed_login_attempts']);
         $lockoutMinutes = max(1, (int) $settings['login_lockout_minutes']);
@@ -407,31 +424,38 @@ class PasswordPolicyService
         $extracted = $this->extractLoginIdentifier($credentials);
         $cacheKey = $this->buildLoginLockoutCacheKey($resolvedGuard, $extracted['value']);
         $cache = $this->cacheStore();
-        $now = now()->getTimestamp();
 
-        $state = $cache->get($cacheKey);
-        $attempts = 0;
+        try {
+            $result = $this->withLoginLockoutLock($cache, $cacheKey, function () use ($cache, $cacheKey, $maxAttempts, $lockoutMinutes): array {
+                $state = $cache->get($cacheKey);
+                $now = now();
+                $lockedUntil = $state['locked_until'] ?? null;
+                if ($lockedUntil !== null && $lockedUntil > $now->getTimestamp()) {
+                    return ['retry_after_seconds' => $lockedUntil - $now->getTimestamp()];
+                }
 
-        if (is_array($state)) {
-            $previousLockedUntil = $state['locked_until'] ?? null;
-            if ($previousLockedUntil === null || (int) $previousLockedUntil > $now) {
-                $attempts = (int) ($state['attempts'] ?? 0);
-            }
+                $attempts = $lockedUntil === null ? (int) ($state['attempts'] ?? 0) + 1 : 1;
+                $expiresAt = $now->copy()->addMinutes($lockoutMinutes);
+                $cache->put($cacheKey, [
+                    'attempts' => $attempts,
+                    'locked_until' => $attempts >= $maxAttempts ? $expiresAt->getTimestamp() : null,
+                ], $expiresAt);
+
+                return ['attempts' => $attempts, 'expires_at' => $expiresAt];
+            });
+        } catch (LockTimeoutException) {
+            throw ValidationException::withMessages([
+                $errorKey ?: $this->resolveLoginErrorKey($credentials) => __('auth.failed'),
+            ]);
         }
 
-        $attempts++;
+        if (isset($result['retry_after_seconds'])) {
+            $this->throwLoginLockoutException($credentials, $result['retry_after_seconds'], $errorKey);
+        }
 
+        $attempts = $result['attempts'];
         if ($attempts >= $maxAttempts) {
-            $lockedUntilAt = now()->addMinutes($lockoutMinutes);
-            $cache->put(
-                $cacheKey,
-                [
-                    'attempts' => $attempts,
-                    'locked_until' => $lockedUntilAt->getTimestamp(),
-                ],
-                $lockedUntilAt,
-            );
-
+            $lockedUntilAt = $result['expires_at'];
             $identifierHash = hash('sha256', $extracted['value']);
 
             if ($settings['log_password_events']) {
@@ -458,15 +482,6 @@ class PasswordPolicyService
 
         $remainingAttempts = $maxAttempts - $attempts;
 
-        $cache->put(
-            $cacheKey,
-            [
-                'attempts' => $attempts,
-                'locked_until' => null,
-            ],
-            now()->addMinutes($lockoutMinutes),
-        );
-
         if (config('filament-password-policy.login_lockout.show_remaining_attempts_warning', true)) {
             $this->sendLoginWarningNotification($remainingAttempts, $lockoutMinutes);
         }
@@ -488,8 +503,22 @@ class PasswordPolicyService
         $cache = $this->cacheStore();
 
         foreach ($this->resolveLoginLockoutKeys($target, $resolvedGuard) as $cacheKey) {
-            $cache->forget($cacheKey);
+            if (! $cache->has($cacheKey)) {
+                continue;
+            }
+
+            $this->withLoginLockoutLock($cache, $cacheKey, fn () => $cache->forget($cacheKey));
         }
+    }
+
+    private function withLoginLockoutLock(CacheRepository $cache, string $cacheKey, Closure $callback): mixed
+    {
+        $store = $cache->getStore();
+        if (! $store instanceof LockProvider) {
+            throw new \LogicException('Login lockout requires a cache store that supports atomic locks.');
+        }
+
+        return $store->lock($cacheKey.':lock', 10)->block(2, $callback);
     }
 
     /**
@@ -942,19 +971,15 @@ class PasswordPolicyService
             return false;
         }
 
-        $rawTimestamp = $user instanceof Model
-            ? ($user->getAttribute($changedAtCol) ?? $user->getAttribute('created_at'))
-            : ($user->{$changedAtCol} ?? $user->created_at ?? null);
-
-        try {
-            $referenceDate = match (true) {
-                $rawTimestamp instanceof CarbonInterface => CarbonImmutable::instance($rawTimestamp),
-                $rawTimestamp instanceof DateTimeInterface => CarbonImmutable::instance($rawTimestamp),
-                is_string($rawTimestamp) && $rawTimestamp !== '' => CarbonImmutable::parse($rawTimestamp),
-                default => null,
-            };
-        } catch (Throwable) {
-            return false;
+        $changed = $user instanceof Model ? $user->getAttribute($changedAtCol) : ($user->{$changedAtCol} ?? null);
+        $referenceDate = $this->expirationDateValue($changed);
+        if ($referenceDate === null) {
+            $start = $settings['expiration_started_at'] ?? config('filament-password-policy.force_change.expiration_started_at');
+            $referenceDate = $this->expirationDateValue($start);
+            $created = $this->expirationDateValue($user->created_at ?? null);
+            if ($referenceDate && $created && $created->gt($referenceDate)) {
+                $referenceDate = $created;
+            }
         }
 
         if ($referenceDate === null) {
@@ -964,6 +989,19 @@ class PasswordPolicyService
         $expirationDays = max(1, (int) $settings['password_expiration_days']);
 
         return $referenceDate->addDays($expirationDays)->lte(now());
+    }
+
+    private function expirationDateValue(mixed $value): ?CarbonImmutable
+    {
+        try {
+            return match (true) {
+                $value instanceof DateTimeInterface => CarbonImmutable::instance($value),
+                is_string($value) && $value !== '' => CarbonImmutable::parse($value),
+                default => null,
+            };
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     public function shouldForcePasswordChange(Authenticatable $user, ?Request $request = null): bool
@@ -1006,24 +1044,15 @@ class PasswordPolicyService
 
     public function canResetUserPassword(?Authenticatable $actor, Authenticatable $targetUser): bool
     {
-        if (! $actor instanceof Authenticatable) {
-            return false;
-        }
-
-        if ($this->matchesSuperAdminRole($actor)) {
-            return true;
-        }
-
-        $permission = (string) config('filament-password-policy.authorization.reset_password_permission', 'reset_user_password');
-
-        if ($this->checkPermission($actor, $permission)) {
-            return true;
-        }
-
-        return Gate::forUser($actor)->allows('update', $targetUser);
+        return $this->canManageAccount($actor, $targetUser, 'reset_password_permission', 'reset_user_password');
     }
 
     public function canForceUserPasswordChange(?Authenticatable $actor, Authenticatable $targetUser): bool
+    {
+        return $this->canManageAccount($actor, $targetUser, 'force_change_permission', 'force_user_password_change');
+    }
+
+    private function canManageAccount(?Authenticatable $actor, Authenticatable $target, string $key, string $default): bool
     {
         if (! $actor instanceof Authenticatable) {
             return false;
@@ -1033,13 +1062,20 @@ class PasswordPolicyService
             return true;
         }
 
-        $permission = (string) config('filament-password-policy.authorization.force_change_permission', 'force_user_password_change');
-
-        if ($this->checkPermission($actor, $permission)) {
-            return true;
+        $permission = (string) config("filament-password-policy.authorization.{$key}", $default);
+        $gate = Gate::forUser($actor);
+        if ($permission === '') {
+            return false;
         }
 
-        return $this->canResetUserPassword($actor, $targetUser);
+        $permitted = method_exists($actor, 'can') ? $actor->can($permission, $target) : $gate->allows($permission, $target);
+        if (! $permitted) {
+            return false;
+        }
+
+        // A host policy can restrict which accounts this administrator may manage.
+        return (! $gate->has('update') && ! $gate->getPolicyFor($target))
+            || $gate->allows('update', $target);
     }
 
     /**
@@ -1077,30 +1113,28 @@ class PasswordPolicyService
             $sessionDriver = (string) config('session.driver', 'file');
             $drivers[] = "session:{$sessionDriver}";
 
-            $nowMs = (int) floor(microtime(true) * 1000);
-            $ttlMinutes = max(5, (int) config('session.lifetime', 120));
-            $prefix = (string) config('filament-password-policy.sessions.force_logout_cache_prefix', 'filament_password_policy:force_logout_at:');
-            $loginAtKey = (string) config('filament-password-policy.sessions.session_login_at_key', 'filament_password_policy.login_at');
+            $logoutAt = SessionWatermark::revoke($user);
+            $currentSessionId = null;
+            $currentUser = $keepCurrentSession && $request?->hasSession() ? $authGuard->user() : null;
+            if ($currentUser !== null && SessionWatermark::sameAccount($currentUser, $user)) {
+                $session = $request->session();
+                $session->regenerate(true);
+                $session->put('password_hash_'.$resolvedGuardName, $user->getAuthPassword());
+                SessionWatermark::recordLogin($session, $user, $resolvedGuardName, $logoutAt);
+                $currentSessionId = $session->getId();
+            }
 
-            $this->cacheStore()->put($prefix.$user->getAuthIdentifier(), $nowMs, now()->addMinutes($ttlMinutes));
+            if ($sessionDriver === 'database' && SessionWatermark::hasSingleUserSource($user)) {
+                $connection = DB::connection(config('session.connection'));
+                $sessionsTable = (string) config('session.table', 'sessions');
 
-            $sessionsTable = (string) config('session.table', 'sessions');
-
-            if ($keepCurrentSession && $request !== null && $request->hasSession()) {
-                $request->session()->regenerate();
-                $request->session()->put('password_hash_'.$resolvedGuardName, $user->getAuthPassword());
-                $request->session()->put($loginAtKey, $nowMs + 1);
-
-                if ($sessionDriver === 'database' && Schema::hasTable($sessionsTable)) {
-                    DB::table($sessionsTable)
-                        ->where('user_id', $user->getAuthIdentifier())
-                        ->where('id', '!=', $request->session()->getId())
-                        ->delete();
+                if ($connection->getSchemaBuilder()->hasTable($sessionsTable)) {
+                    $sessions = $connection->table($sessionsTable)->where('user_id', $user->getAuthIdentifier());
+                    if ($currentSessionId !== null) {
+                        $sessions->where('id', '!=', $currentSessionId);
+                    }
+                    $sessions->delete();
                 }
-            } elseif ($sessionDriver === 'database' && Schema::hasTable($sessionsTable)) {
-                DB::table($sessionsTable)
-                    ->where('user_id', $user->getAuthIdentifier())
-                    ->delete();
             }
 
             $terminated = true;
@@ -1185,32 +1219,8 @@ class PasswordPolicyService
         bool $wasForced = false,
     ): array {
         $settings = $this->settings();
-        $mustChangeCol = $this->mustChangeColumn();
-        $changedAtCol = $this->changedAtColumn();
         $resolvedGuard = $guard ?: $this->resolveGuardName();
-
-        DB::transaction(function () use ($user, $newPlainPassword, $settings, $mustChangeCol, $changedAtCol): void {
-            $oldHash = (string) ($user instanceof Model
-                ? ($user->getRawOriginal('password') ?? $user->getAuthPassword())
-                : $user->getAuthPassword());
-
-            if ($settings['prevent_password_reuse'] && $oldHash !== '') {
-                $this->recordHistory($user, $oldHash);
-            }
-
-            $updates = [
-                'password' => Hash::make($newPlainPassword),
-                $mustChangeCol => false,
-            ];
-
-            if ($settings['record_password_changed_at'] || $settings['force_change_after_days']) {
-                $updates[$changedAtCol] = now();
-            }
-
-            $this->persistAttributes($user, $updates);
-
-            $this->recordHistory($user, (string) $user->getAuthPassword());
-        });
+        $this->storePassword($user, $newPlainPassword, $settings, false);
 
         $sessionsResult = [
             'supported' => false,
@@ -1221,7 +1231,8 @@ class PasswordPolicyService
 
         if ($settings['logout_other_sessions_on_change']) {
             $sessionsResult = $this->terminateSessions($user, keepCurrentSession: true, request: $request, guard: $resolvedGuard);
-        } elseif ($request !== null && $request->hasSession()) {
+        } elseif ($request?->hasSession() && ($current = Auth::guard($resolvedGuard)->user()) !== null
+            && SessionWatermark::sameAccount($current, $user)) {
             $request->session()->regenerate();
             $request->session()->put('password_hash_'.$resolvedGuard, $user->getAuthPassword());
         }
@@ -1265,38 +1276,11 @@ class PasswordPolicyService
         }
 
         $settings = $this->settings();
-        $mustChangeCol = $this->mustChangeColumn();
-        $changedAtCol = $this->changedAtColumn();
         $forceApplied = (bool) $settings['force_change_after_admin_reset']
             && ! $this->usesExternalPassword($targetUser, $request)
-            && $this->hasUserColumn($targetUser, $mustChangeCol);
+            && $this->hasUserColumn($targetUser, $this->mustChangeColumn());
         $resolvedGuard = $guard ?: $this->resolveGuardName();
-
-        DB::transaction(function () use ($targetUser, $newPlainPassword, $settings, $forceApplied, $mustChangeCol, $changedAtCol): void {
-            $oldHash = (string) ($targetUser instanceof Model
-                ? ($targetUser->getRawOriginal('password') ?? $targetUser->getAuthPassword())
-                : $targetUser->getAuthPassword());
-
-            if ($settings['prevent_password_reuse'] && $oldHash !== '') {
-                $this->recordHistory($targetUser, $oldHash);
-            }
-
-            $updates = [
-                'password' => Hash::make($newPlainPassword),
-            ];
-
-            if ($settings['record_password_changed_at'] || $settings['force_change_after_days']) {
-                $updates[$changedAtCol] = now();
-            }
-
-            if ($forceApplied) {
-                $updates[$mustChangeCol] = true;
-            }
-
-            $this->persistAttributes($targetUser, $updates);
-
-            $this->recordHistory($targetUser, (string) $targetUser->getAuthPassword());
-        });
+        $this->storePassword($targetUser, $newPlainPassword, $settings, $forceApplied ? true : null);
 
         $sessionsResult = [
             'supported' => false,
@@ -1306,7 +1290,7 @@ class PasswordPolicyService
         ];
 
         if ($settings['logout_other_sessions_on_change']) {
-            $isSelf = $targetUser->getAuthIdentifier() === $actor->getAuthIdentifier();
+            $isSelf = SessionWatermark::sameAccount($targetUser, $actor);
             $sessionsResult = $this->terminateSessions($targetUser, keepCurrentSession: $isSelf, request: $request, guard: $resolvedGuard);
         }
 
@@ -1324,6 +1308,42 @@ class PasswordPolicyService
         return [
             'sessions' => $sessionsResult,
         ];
+    }
+
+    private function storePassword(
+        Authenticatable $user,
+        #[SensitiveParameter] string $password,
+        array $settings,
+        ?bool $mustChange,
+    ): void {
+        $connection = $user instanceof Model ? $user->getConnection() : DB::connection();
+        $connection->transaction(function () use ($user, $password, $settings, $mustChange): void {
+            $current = $user instanceof Model
+                ? $user->newQuery()->lockForUpdate()->findOrFail($user->getKey())
+                : $user;
+
+            if ($settings['prevent_password_reuse'] && ! Schema::hasTable((new PasswordHistory)->getTable())) {
+                throw ValidationException::withMessages(['password' => $this->trans('validation.history_unavailable')]);
+            }
+
+            Validator::make(
+                ['password' => $password],
+                ['password' => ['bail', 'required', ...$this->rules($current, true, true)]],
+            )->validate();
+
+            $this->recordHistory($current, (string) $current->getAuthPassword());
+
+            $updates = ['password' => Hash::make($password)];
+            if ($mustChange !== null) {
+                $updates[$this->mustChangeColumn()] = $mustChange;
+            }
+            if ($settings['record_password_changed_at'] || $settings['force_change_after_days']) {
+                $updates[$this->changedAtColumn()] = now();
+            }
+
+            $this->persistAttributes($user, $updates);
+            $this->recordHistory($user, (string) $user->getAuthPassword());
+        });
     }
 
     /**
@@ -1390,7 +1410,7 @@ class PasswordPolicyService
             && ($userModelClass === null || is_a($userModelClass, HasAppAuthentication::class, true))
             && (! $userInstance instanceof Model || $this->hasUserColumn($userInstance, $this->mfaAppSecretColumn()))
         ) {
-            $appAuth = AppAuthentication::make();
+            $appAuth = ScopedAppAuthentication::make();
 
             if (
                 ($settings['mfa_app_recoverable'] ?? true)
@@ -1408,10 +1428,17 @@ class PasswordPolicyService
             && ($userModelClass === null || is_a($userModelClass, HasEmailAuthentication::class, true))
             && (! $userInstance instanceof Model || $this->hasUserColumn($userInstance, $this->mfaEmailEnabledColumn()))
         ) {
-            $providers[] = EmailAuthentication::make();
+            $providers[] = ScopedEmailAuthentication::make();
         }
 
         return $providers;
+    }
+
+    public function allowsMfaChallenge(Authenticatable $user): bool
+    {
+        // Filament supplies the actual login candidate here, before the guard is authenticated.
+        return $this->get('mfa_challenge_outside_scope', true)
+            || $this->userMatchesMfaScope($user, request());
     }
 
     public function userMatchesMfaScope(Authenticatable $user, ?Request $request = null): bool
@@ -1500,21 +1527,7 @@ class PasswordPolicyService
 
     public function canResetUserTwoFactor(?Authenticatable $actor, Authenticatable $targetUser): bool
     {
-        if (! $actor instanceof Authenticatable) {
-            return false;
-        }
-
-        if ($this->matchesSuperAdminRole($actor)) {
-            return true;
-        }
-
-        $permission = (string) config('filament-password-policy.authorization.reset_two_factor_permission', 'reset_user_two_factor');
-
-        if ($this->checkPermission($actor, $permission)) {
-            return true;
-        }
-
-        return $this->canResetUserPassword($actor, $targetUser);
+        return $this->canManageAccount($actor, $targetUser, 'reset_two_factor_permission', 'reset_user_two_factor');
     }
 
     /**
@@ -1851,8 +1864,8 @@ class PasswordPolicyService
                 $filtered[$key] = $value;
             }
 
-            if ($filtered !== []) {
-                $user->forceFill($filtered)->save();
+            if ($filtered !== [] && ! $user->forceFill($filtered)->save()) {
+                throw new \RuntimeException('The account update was rejected.');
             }
 
             return;

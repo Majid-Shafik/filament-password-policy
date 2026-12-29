@@ -21,12 +21,25 @@ class InstallCommand extends Command
             $configParams['--force'] = true;
         }
 
-        $this->call('vendor:publish', $configParams);
-        $this->call('vendor:publish', ['--tag' => 'filament-password-policy-migrations']);
+        $steps = [
+            ['vendor:publish', $configParams],
+            ['vendor:publish', ['--tag' => 'filament-password-policy-migrations']],
+        ];
 
         if ($this->option('migrate')) {
-            $this->call('migrate');
-        } else {
+            $steps[] = ['migrate', []];
+        }
+
+        foreach ($steps as [$command, $arguments]) {
+            $status = $this->call($command, $arguments);
+            if ($status !== self::SUCCESS) {
+                $this->error('Installation failed at '.($arguments['--tag'] ?? $command).'.');
+
+                return $status;
+            }
+        }
+
+        if (! $this->option('migrate')) {
             $this->comment('Migrations published. Review them and run `php artisan migrate` when ready.');
         }
 

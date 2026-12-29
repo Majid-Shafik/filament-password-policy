@@ -234,10 +234,19 @@ class ForcePasswordChangeAndSessionsTest extends TestCase
             ->get('/admin')
             ->assertOk();
 
-        // Fallback to created_at when password_changed_at is null
+        // Accounts without a change date get a full period from policy activation.
         $legacyUser = $this->makeUser(['password_changed_at' => null]);
         $legacyUser->forceFill(['created_at' => now()->subDays(95)])->saveQuietly();
+        $this->assertFalse($service->shouldForcePasswordChange($legacyUser));
+        $this->travel(89)->days();
+        $service->saveSettings(array_merge($service->settings(), [
+            'min_length' => 9,
+            'expiration_started_at' => now()->toIso8601String(),
+        ]));
+        $this->assertFalse($service->isPasswordExpired($legacyUser));
+        $this->travel(1)->days();
         $this->assertTrue($service->isPasswordExpired($legacyUser));
+        $this->travelBack();
 
         // External SSO user remains exempt
         $externalExpired = $this->makeUser([

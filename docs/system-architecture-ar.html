@@ -252,7 +252,7 @@
 </thead>
 <tbody>
 <tr>
-<td><strong>1. الإعدادات المركزية والكاش (29 إعدادًا)</strong></td>
+<td><strong>1. الإعدادات المركزية والكاش (30 إعدادًا)</strong></td>
 <td>صفحة <code>PasswordPolicySettingsPage</code><br>(<code>src/Pages/PasswordPolicySettingsPage.php</code>)</td>
 <td><code>PasswordPolicyService::settings()</code> و<code>normalizeSettings()</code> و<code>saveSettings()</code> و<code>validateMfaConfiguration()</code> و<code>getAvailableTwoFactorRoles()</code><br>(<code>src/Services/PasswordPolicyService.php</code>)</td>
 <td>جدول <code>password_policy_settings</code> (<code>PasswordPolicySetting</code>) + الكاش (<code>filament_password_policy:settings</code>) + حدث <code>PasswordPolicySettingsUpdated</code></td>
@@ -260,14 +260,14 @@
 <tr>
 <td><strong>2. منع محاولات الدخول الخاطئة (Lockout)</strong></td>
 <td>إرسال نموذج الدخول في Filament (<code>Login::authenticate</code>) أو <code>Auth::attempt</code> عبر مستمعي <code>Attempting</code> و<code>Failed</code> في <code>FilamentPasswordPolicyServiceProvider::packageBooted()</code></td>
-<td><code>ensureLoginNotLockedOut()</code> و<code>handleFailedLoginAttempt()</code> و<code>clearLoginLockout()</code> في <code>PasswordPolicyService</code> (مع تصفير محدد Filament الثابت عند التفعيل)</td>
+<td><code>ensureLoginNotLockedOut()</code> و<code>handleFailedLoginAttempt()</code> و<code>clearLoginLockout()</code> في <code>PasswordPolicyService</code> (مع استمرار حد Filament لعنوان الشبكة وقفل تحديث عداد الحساب)</td>
 <td>الكاش (<code>filament_password_policy:login_lockout:*</code>) + تنبيه تحذير/خطر للمستخدم + <code>ValidationException</code> + حدث <code>LoginLockedOut</code>، ويُصفّر عند <code>Login</code> أو <code>changePassword</code> أو <code>resetPasswordByAdmin</code></td>
 </tr>
 <tr>
 <td><strong>3. المصادقة الثنائية (2FA الاختياري والإجباري — لكل أو أدوار محددة)</strong></td>
 <td>تسجيل المزودين ديناميكيًا في <code>PasswordPolicyPlugin::register()</code> + فحص الوسيط <code>EnsurePasswordIsChanged::handle()</code></td>
 <td><code>resolveActiveMfaProviders()</code> و<code>userMatchesMfaScope()</code> و<code>userMatchesAnyRole()</code> و<code>userHasTwoFactorEnabled()</code> و<code>shouldForceTwoFactorSetup()</code> في <code>PasswordPolicyService</code> + صفحة <code>TwoFactorSetupPage</code> + سمة <code>HasTwoFactorAuthentication</code></td>
-<td>أعمدة <code>app_authentication_secret</code> و<code>app_authentication_recovery_codes</code> و<code>has_email_authentication</code> في جدول <code>users</code> + تحدي الدخول في Filament + صفحة <code>EditProfile</code> (مع حصر الإتاحة والإلزام على الأدوار المحددة عند <code>mfa_scope = roles</code>)</td>
+<td>أعمدة <code>app_authentication_secret</code> و<code>app_authentication_recovery_codes</code> و<code>has_email_authentication</code> في جدول <code>users</code> + تحدي الدخول في Filament + صفحة <code>EditProfile</code> (يفحص المزودان دور صاحب الحساب عند الدخول، ويحفظ <code>mfa_challenge_outside_scope</code> طلب الرمز لمن سبق له التسجيل خارج النطاق عند تفعيله)</td>
 </tr>
 <tr>
 <td><strong>4. إعادة ضبط 2FA بواسطة المشرف</strong></td>
@@ -296,13 +296,14 @@
 </tbody>
 </table></div>
 <hr />
+<p>راجع <a href="security-review-ar.html">شرح الإصلاحات التسعة والترقية</a>. يُحتسب الانتهاء من آخر تغيير أو بداية المهلة عند غياب تاريخ التغيير. تقارن <code>SessionWatermark</code> مصدر الحساب ورقمه، وتفصل أوقات الدخول بين الحراس. تستخدم إجراءات الإدارة صلاحيات مستقلة وتراعي سياسة تعديل الحساب المستهدف.</p>
 <h2 id="section-3">3. مخطط تدفق المصادقة الثنائية (2FA Flow)</h2>
 <p><img src="images/two-factor-flow-ar.png" alt="مخطط تدفق المصادقة الثنائية (2FA Flow)" /></p>
 <hr />
 <h2 id="section-4">4. جرد الملفات المضافة والمعدّلة حسب الوظيفة</h2>
 <h3>الإعداد والأمان العام</h3>
 <ul>
-<li><code>config/filament-password-policy.php</code>: الإعدادات الافتراضية (29 إعدادًا) + أسماء الأعمدة والصلاحيات ومسارات الاستثناء.</li>
+<li><code>config/filament-password-policy.php</code>: الإعدادات الافتراضية (30 إعدادًا) + أسماء الأعمدة والصلاحيات ومسارات الاستثناء.</li>
 <li><code>src/FilamentPasswordPolicyServiceProvider.php</code>: تسجيل الأوامر، الـ Migrations، وسيط <code>password.policy</code>، ومستمعي <code>Attempting</code> / <code>Failed</code> / <code>Login</code> ومحدد محاولات الدخول.</li>
 <li><code>src/PasswordPolicyPlugin.php</code>: ربط الصفحات (<code>PasswordPolicySettingsPage</code>, <code>ForcePasswordChangePage</code>, <code>TwoFactorSetupPage</code>)، ربط MFA ديناميكيًا، وفرض <code>EnsurePasswordIsChanged</code>.</li>
 </ul>
@@ -310,7 +311,7 @@
 <ul>
 <li><code>database/migrations/create_password_policy_settings_table.php.stub</code></li>
 <li><code>database/migrations/add_password_policy_columns_to_users_table.php.stub</code></li>
-<li><code>database/migrations/add_two_factor_columns_to_users_table.php.stub</code> <em>(المصادقة الثنائية)</em></li>
+<li><code>database/migrations/add_filament_password_policy_two_factor_columns_to_users_table.php.stub</code> <em>(المصادقة الثنائية، باسم مستقل عن Fortify)</em></li>
 <li><code>database/migrations/create_password_histories_table.php.stub</code></li>
 <li><code>src/Concerns/HasPasswordPolicy.php</code></li>
 <li><code>src/Concerns/HasTwoFactorAuthentication.php</code> <em>(المصادقة الثنائية)</em></li>

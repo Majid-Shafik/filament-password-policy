@@ -5,15 +5,16 @@ namespace MajidShafik\FilamentPasswordPolicy\Http\Middleware;
 use Closure;
 use Filament\Facades\Filament;
 use Filament\Livewire\Notifications;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
 use Livewire\Mechanisms\ComponentRegistry;
 use MajidShafik\FilamentPasswordPolicy\Pages\ForcePasswordChangePage;
 use MajidShafik\FilamentPasswordPolicy\Pages\TwoFactorSetupPage;
 use MajidShafik\FilamentPasswordPolicy\PasswordPolicyPlugin;
 use MajidShafik\FilamentPasswordPolicy\Services\PasswordPolicyService;
+use MajidShafik\FilamentPasswordPolicy\Services\SessionWatermark;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -37,10 +38,13 @@ class EnsurePasswordIsChanged
             return $next($request);
         }
 
-        if ($this->shouldTerminateSessionByWatermark($request, $user)) {
-            $guard->logout();
-
-            if ($request->hasSession()) {
+        if ($request->hasSession() && SessionWatermark::expired($request->session(), $user, $guardName)) {
+            if ($guard instanceof SessionGuard) {
+                $guard->logoutCurrentDevice();
+                $request->session()->forget('password_hash_'.$guardName);
+                $request->session()->regenerate(true);
+            } else {
+                $guard->logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
             }
@@ -142,27 +146,6 @@ class EnsurePasswordIsChanged
         }
 
         return redirect()->to($targetUrl);
-    }
-
-    protected function shouldTerminateSessionByWatermark(Request $request, Authenticatable $user): bool
-    {
-        if (! $request->hasSession()) {
-            return false;
-        }
-
-        $prefix = (string) config('filament-password-policy.sessions.force_logout_cache_prefix', 'filament_password_policy:force_logout_at:');
-        $storeName = config('filament-password-policy.cache.store');
-        $cache = is_string($storeName) && $storeName !== '' ? Cache::store($storeName) : Cache::store();
-        $logoutAt = $cache->get($prefix.$user->getAuthIdentifier());
-
-        if (! $logoutAt) {
-            return false;
-        }
-
-        $loginAtKey = (string) config('filament-password-policy.sessions.session_login_at_key', 'filament_password_policy.login_at');
-        $loginAt = (int) $request->session()->get($loginAtKey, 0);
-
-        return $loginAt < (int) $logoutAt;
     }
 
     protected function isAllowedRoute(

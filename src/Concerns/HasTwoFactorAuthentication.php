@@ -8,6 +8,14 @@ use Throwable;
 
 trait HasTwoFactorAuthentication
 {
+    public function initializeHasTwoFactorAuthentication(): void
+    {
+        $this->makeHidden([
+            (string) config('filament-password-policy.user_columns.app_authentication_secret', 'app_authentication_secret'),
+            (string) config('filament-password-policy.user_columns.app_authentication_recovery_codes', 'app_authentication_recovery_codes'),
+        ]);
+    }
+
     public function getAppAuthenticationSecret(): ?string
     {
         $column = (string) config('filament-password-policy.user_columns.app_authentication_secret', 'app_authentication_secret');
