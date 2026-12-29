@@ -174,7 +174,7 @@ function renderMarkdownDocument(string $markdown, string $sourceBasename, string
             lineColor: '#10b981',
             secondaryColor: '#0f172a',
             tertiaryColor: '#111827',
-            fontFamily: 'Cairo, sans-serif'
+            fontFamily: '"IBM Plex Sans Arabic", system-ui, sans-serif'
         }
     });
 </script>
@@ -194,7 +194,7 @@ HTML
     <title>{$escapedTitle} | Filament Password Policy</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
     <style>
         :root {
             --primary: #f59e0b;
@@ -210,10 +210,11 @@ HTML
         }
         * { box-sizing: border-box; margin: 0; padding: 0; scroll-behavior: smooth; }
         body {
-            font-family: 'Cairo', system-ui, sans-serif;
+            font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+            -webkit-font-smoothing: antialiased;
             background: var(--bg);
             color: var(--text);
-            line-height: 1.85;
+            line-height: 1.9;
             background-image:
                 radial-gradient(circle at 85% 10%, rgba(245, 158, 11, 0.14) 0%, transparent 45%),
                 radial-gradient(circle at 10% 70%, rgba(16, 185, 129, 0.1) 0%, transparent 50%);
@@ -308,7 +309,7 @@ HTML
             font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--muted);
         }
         .copy-btn {
-            font-family: 'Cairo', sans-serif; cursor: pointer;
+            font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif; cursor: pointer;
             padding: 0.2rem 0.65rem; border-radius: 6px; border: 1px solid rgba(245,158,11,0.4);
             background: rgba(245,158,11,0.12); color: #fbbf24; font-size: 0.76rem; font-weight: 700;
         }
