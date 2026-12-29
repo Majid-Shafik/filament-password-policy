@@ -95,18 +95,40 @@ class FilamentPasswordPolicyServiceProvider extends PackageServiceProvider
                 $html = (string) file_get_contents($htmlPath);
                 $imagesBase = rtrim(route('filament-password-policy.two-factor-guide.image', ['file' => '__FILE__']), '/');
                 $imagesBase = str_replace('__FILE__', '', $imagesBase);
-                $html = str_replace('src="images/', 'src="'.$imagesBase, $html);
+                $html = (string) preg_replace_callback(
+                    '/src="images\/([^"]+)"/',
+                    static fn (array $matches): string => 'src="'.$imagesBase.rawurlencode(rawurldecode($matches[1])).'"',
+                    $html,
+                );
 
                 return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8']);
             })->name('filament-password-policy.two-factor-guide');
 
             Route::get('/password-policy/2fa-guide/images/{file}', function (string $file) {
-                $safeName = basename($file);
-                $path = __DIR__.'/../resources/guides/2fa/images/'.$safeName;
+                $decoded = rawurldecode($file);
 
-                abort_unless(is_file($path), 404);
+                if (
+                    $decoded === ''
+                    || str_contains($decoded, '..')
+                    || str_contains($decoded, '/')
+                    || str_contains($decoded, '\\')
+                    || str_contains($decoded, "\0")
+                ) {
+                    abort(404);
+                }
 
-                $mime = str_ends_with(strtolower($safeName), '.png') ? 'image/png' : 'image/jpeg';
+                $imagesDir = realpath(__DIR__.'/../resources/guides/2fa/images');
+                abort_unless(is_string($imagesDir), 404);
+
+                $path = realpath($imagesDir.DIRECTORY_SEPARATOR.$decoded);
+                abort_unless(
+                    is_string($path)
+                    && is_file($path)
+                    && str_starts_with($path, $imagesDir.DIRECTORY_SEPARATOR),
+                    404,
+                );
+
+                $mime = str_ends_with(strtolower($decoded), '.png') ? 'image/png' : 'image/jpeg';
 
                 return response()->file($path, ['Content-Type' => $mime]);
             })->where('file', '[^/]+')->name('filament-password-policy.two-factor-guide.image');
