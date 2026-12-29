@@ -8,7 +8,9 @@ use Filament\Contracts\Plugin;
 use Filament\Facades\Filament;
 use Filament\Panel;
 use Filament\Support\Icons\Heroicon;
+use Filament\View\PanelsRenderHook;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\HtmlString;
 use MajidShafik\FilamentPasswordPolicy\Http\Middleware\EnsurePasswordIsChanged;
 use MajidShafik\FilamentPasswordPolicy\Pages\ForcePasswordChangePage;
 use MajidShafik\FilamentPasswordPolicy\Pages\PasswordPolicySettingsPage;
@@ -260,6 +262,31 @@ class PasswordPolicyPlugin implements Plugin
 
         if ($pages !== []) {
             $panel->pages($pages);
+        }
+
+        if ($this->manageTwoFactorAuthentication && config('filament-password-policy.two_factor.enabled', true)) {
+            $panel->renderHook(
+                PanelsRenderHook::HEAD_END,
+                static fn (): HtmlString => new HtmlString(<<<'HTML'
+<style>
+    .fi-simple-main .fi-fo-field:has(.fi-one-time-code-input-ctn) {
+        text-align: center;
+    }
+    .fi-simple-main .fi-fo-field:has(.fi-one-time-code-input-ctn) .fi-fo-field-label-col,
+    .fi-simple-main .fi-fo-field:has(.fi-one-time-code-input-ctn) .fi-fo-field-label-ctn,
+    .fi-simple-main .fi-fo-field:has(.fi-one-time-code-input-ctn) .fi-fo-field-content-col,
+    .fi-simple-main .fi-fo-field:has(.fi-one-time-code-input-ctn) .fi-fo-field-content-ctn,
+    .fi-simple-main .fi-fo-field:has(.fi-one-time-code-input-ctn) .fi-sc {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+    .fi-simple-main .fi-fo-field:has(.fi-one-time-code-input-ctn) .fi-one-time-code-input-ctn {
+        margin-inline: auto;
+    }
+</style>
+HTML),
+            );
         }
 
         if ($this->manageTwoFactorAuthentication && config('filament-password-policy.two_factor.enabled', true) && ! $this->panelHasConfiguredMfa($panel)) {

@@ -2,6 +2,11 @@
 
 All notable changes to `majid-shafik/filament-password-policy` will be documented in this file.
 
+## v1.3.2 - 2026-12-29
+
+### Improved
+- Automatically center the Filament 2FA/OTP challenge field (label, 6-digit input boxes, and recovery code link) on simple auth screens via a scoped `PanelsRenderHook::HEAD_END` hook in `PasswordPolicyPlugin`.
+
 ## v1.3.1 - 2026-12-29
 
 ### Upgrading to v1.3.1
