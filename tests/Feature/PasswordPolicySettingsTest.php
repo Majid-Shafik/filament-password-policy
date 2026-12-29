@@ -12,7 +12,7 @@ use MajidShafik\FilamentPasswordPolicy\Tests\TestCase;
 
 class PasswordPolicySettingsTest extends TestCase
 {
-    public function test_default_settings_match_all_27_configured_values(): void
+    public function test_default_settings_match_all_29_configured_values(): void
     {
         $service = app(PasswordPolicyService::class);
 
@@ -40,6 +40,8 @@ class PasswordPolicySettingsTest extends TestCase
             'max_failed_login_attempts' => 5,
             'login_lockout_minutes' => 15,
             'mfa_enabled' => false,
+            'mfa_scope' => 'all',
+            'mfa_roles' => [],
             'mfa_required' => false,
             'mfa_allow_app' => true,
             'mfa_allow_email' => true,
@@ -77,6 +79,8 @@ class PasswordPolicySettingsTest extends TestCase
                 'max_failed_login_attempts' => 3,
                 'login_lockout_minutes' => 20,
                 'mfa_enabled' => true,
+                'mfa_scope' => 'roles',
+                'mfa_roles' => ['finance', 'super_admin'],
                 'mfa_required' => true,
                 'mfa_allow_app' => true,
                 'mfa_allow_email' => false,
@@ -98,6 +102,8 @@ class PasswordPolicySettingsTest extends TestCase
         $this->assertSame(3, $resolved['max_failed_login_attempts']);
         $this->assertSame(20, $resolved['login_lockout_minutes']);
         $this->assertTrue($resolved['mfa_enabled']);
+        $this->assertSame('roles', $resolved['mfa_scope']);
+        $this->assertSame(['finance', 'super_admin'], $resolved['mfa_roles']);
         $this->assertTrue($resolved['mfa_required']);
         $this->assertTrue($resolved['mfa_allow_app']);
         $this->assertFalse($resolved['mfa_allow_email']);

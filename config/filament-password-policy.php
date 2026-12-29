@@ -185,6 +185,8 @@ return [
         'max_failed_login_attempts' => 5,
         'login_lockout_minutes' => 15,
         'mfa_enabled' => false,
+        'mfa_scope' => 'all',
+        'mfa_roles' => [],
         'mfa_required' => false,
         'mfa_allow_app' => true,
         'mfa_allow_email' => true,

@@ -129,6 +129,19 @@ return [
                 'label' => 'Enable two-factor authentication (2FA)',
                 'helper' => 'Allow users to protect their accounts with an authenticator app or email verification code.',
             ],
+            'mfa_scope' => [
+                'label' => 'Apply 2FA to',
+                'helper' => 'Choose whether two-factor authentication applies to all job roles or specific roles only.',
+                'options' => [
+                    'all' => 'All job roles (all users)',
+                    'roles' => 'Specific job roles only',
+                ],
+            ],
+            'mfa_roles' => [
+                'label' => 'Target job roles',
+                'helper' => 'Select or enter the role names to which two-factor authentication applies.',
+                'placeholder' => 'Add role name (e.g. super_admin, finance)',
+            ],
             'mfa_required' => [
                 'label' => 'Require two-factor authentication for all users',
                 'helper' => 'Force local-account users to set up at least one 2FA method before accessing the system (external SSO accounts are exempt).',
@@ -190,6 +203,7 @@ return [
         'external_account_blocked' => 'This account is managed by an external identity provider and cannot be forced to change a local password.',
         'unauthorized' => 'You are not authorized to perform this action.',
         'mfa_no_method_selected' => 'At least one two-factor authentication method (Authenticator App or Email) must be enabled.',
+        'mfa_roles_required' => 'Please specify at least one job role when applying two-factor authentication to specific roles.',
         'mfa_user_model_not_ready' => 'The User model (:model) is not configured for two-factor authentication yet. Implement Filament\'s HasAppAuthentication / HasEmailAuthentication interfaces (or add the HasTwoFactorAuthentication trait) and run the 2FA migration.',
         'mfa_columns_missing' => 'Two-factor authentication database columns are missing on the users table. Run `php artisan vendor:publish --tag=filament-password-policy-migrations` and `php artisan migrate` first.',
     ],

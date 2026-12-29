@@ -22,6 +22,7 @@ use Livewire\Livewire;
 use MajidShafik\FilamentPasswordPolicy\Actions\ResetTwoFactorAction;
 use MajidShafik\FilamentPasswordPolicy\Events\TwoFactorAuthenticationReset;
 use MajidShafik\FilamentPasswordPolicy\Http\Middleware\EnsurePasswordIsChanged;
+use MajidShafik\FilamentPasswordPolicy\Pages\PasswordPolicySettingsPage;
 use MajidShafik\FilamentPasswordPolicy\Pages\TwoFactorSetupPage;
 use MajidShafik\FilamentPasswordPolicy\Services\PasswordPolicyService;
 use MajidShafik\FilamentPasswordPolicy\Tests\Fixtures\User;
@@ -242,6 +243,17 @@ class TwoFactorAuthenticationTest extends TestCase
             $this->assertArrayHasKey('data.mfa_allow_app', $e->errors());
         }
 
+        try {
+            $service->saveSettings(array_merge($service->defaults(), [
+                'mfa_enabled' => true,
+                'mfa_scope' => 'roles',
+                'mfa_roles' => [],
+            ]));
+            $this->fail('Expected ValidationException when mfa_scope is roles and mfa_roles is empty.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('data.mfa_roles', $e->errors());
+        }
+
         // Drop 2FA columns and verify saving mfa_enabled fails cleanly instead of crashing later
         Schema::table('users', function (Blueprint $table): void {
             $table->dropColumn([
@@ -258,5 +270,56 @@ class TwoFactorAuthenticationTest extends TestCase
             'mfa_allow_app' => true,
             'mfa_allow_email' => true,
         ]));
+    }
+
+    public function test_role_scoped_two_factor_applies_only_to_selected_job_roles_and_supports_settings_ui(): void
+    {
+        $manager = $this->makeManager(['role' => 'super_admin']);
+        $financeUser = $this->makeUser(['role' => 'finance']);
+        $staffUser = $this->makeUser(['role' => 'staff']);
+
+        Livewire::actingAs($manager, 'web')
+            ->test(PasswordPolicySettingsPage::class)
+            ->fillForm([
+                'mfa_enabled' => true,
+                'mfa_scope' => 'roles',
+                'mfa_roles' => ['finance', 'super_admin'],
+                'mfa_required' => true,
+                'mfa_allow_app' => true,
+                'mfa_allow_email' => true,
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertNotified();
+
+        $service = app(PasswordPolicyService::class);
+        $this->assertSame('roles', $service->get('mfa_scope'));
+        $this->assertSame(['finance', 'super_admin'], $service->get('mfa_roles'));
+
+        // Finance user matches scope -> providers active & forced to setup 2FA
+        $this->assertTrue($service->userMatchesMfaScope($financeUser));
+        $this->assertNotSame([], $service->resolveActiveMfaProviders($financeUser));
+        $this->assertTrue($service->shouldForceTwoFactorSetup($financeUser));
+
+        $this->flushSession();
+        $this->actingAs($financeUser, 'web')
+            ->get('/admin')
+            ->assertRedirect('/admin/two-factor-setup');
+
+        // Staff user is OUTSIDE selected roles -> no MFA providers shown & allowed into panel directly
+        $this->assertFalse($service->userMatchesMfaScope($staffUser));
+        $this->assertSame([], $service->resolveActiveMfaProviders($staffUser));
+        $this->assertFalse($service->shouldForceTwoFactorSetup($staffUser));
+
+        $this->flushSession();
+        $this->actingAs($staffUser, 'web')
+            ->get('/admin')
+            ->assertOk();
+
+        // Custom programmatic override via requireTwoFactorUsing()
+        $service->requireTwoFactorUsing(static fn ($user): bool => $user->email === $staffUser->email);
+        $this->assertTrue($service->shouldForceTwoFactorSetup($staffUser));
+        $this->assertFalse($service->shouldForceTwoFactorSetup($financeUser));
+        $service->requireTwoFactorUsing(null);
     }
 }

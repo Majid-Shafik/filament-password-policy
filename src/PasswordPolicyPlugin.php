@@ -5,6 +5,7 @@ namespace MajidShafik\FilamentPasswordPolicy;
 use BackedEnum;
 use Closure;
 use Filament\Contracts\Plugin;
+use Filament\Facades\Filament;
 use Filament\Panel;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -43,6 +44,8 @@ class PasswordPolicyPlugin implements Plugin
     protected ?Closure $canAccessCallback = null;
 
     protected ?Closure $excludeExternalUsersCallback = null;
+
+    protected ?Closure $requireTwoFactorCallback = null;
 
     protected ?string $permission = null;
 
@@ -232,6 +235,13 @@ class PasswordPolicyPlugin implements Plugin
         return $this;
     }
 
+    public function requireTwoFactorUsing(?Closure $callback): static
+    {
+        $this->requireTwoFactorCallback = $callback;
+
+        return $this;
+    }
+
     public function register(Panel $panel): void
     {
         $pages = [];
@@ -254,7 +264,7 @@ class PasswordPolicyPlugin implements Plugin
 
         if ($this->manageTwoFactorAuthentication && config('filament-password-policy.two_factor.enabled', true) && ! $this->panelHasConfiguredMfa($panel)) {
             $panel->multiFactorAuthentication(
-                static fn (): array => app(PasswordPolicyService::class)->resolveActiveMfaProviders(),
+                static fn (): array => app(PasswordPolicyService::class)->resolveActiveMfaProviders(Filament::auth()->user()),
             );
         }
 
@@ -281,6 +291,10 @@ class PasswordPolicyPlugin implements Plugin
     {
         if ($this->excludeExternalUsersCallback !== null) {
             app(PasswordPolicyService::class)->excludeExternalUsersUsing($this->excludeExternalUsersCallback);
+        }
+
+        if ($this->requireTwoFactorCallback !== null) {
+            app(PasswordPolicyService::class)->requireTwoFactorUsing($this->requireTwoFactorCallback);
         }
     }
 }

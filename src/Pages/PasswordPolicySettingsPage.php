@@ -5,6 +5,9 @@ namespace MajidShafik\FilamentPasswordPolicy\Pages;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Navigation\NavigationItem;
@@ -318,30 +321,62 @@ class PasswordPolicySettingsPage extends Page
                 Section::make(__('filament-password-policy::password-policy.settings.groups.two_factor.title'))
                     ->description(__('filament-password-policy::password-policy.settings.groups.two_factor.description'))
                     ->icon(Heroicon::OutlinedDevicePhoneMobile)
-                    ->schema([
-                        Toggle::make('mfa_enabled')
-                            ->label(__('filament-password-policy::password-policy.settings.fields.mfa_enabled.label'))
-                            ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_enabled.helper'))
-                            ->live()
-                            ->columnSpanFull(),
-                        Toggle::make('mfa_required')
-                            ->label(__('filament-password-policy::password-policy.settings.fields.mfa_required.label'))
-                            ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_required.helper'))
-                            ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled')),
-                        Toggle::make('mfa_allow_email')
-                            ->label(__('filament-password-policy::password-policy.settings.fields.mfa_allow_email.label'))
-                            ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_allow_email.helper'))
-                            ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled')),
-                        Toggle::make('mfa_allow_app')
-                            ->label(__('filament-password-policy::password-policy.settings.fields.mfa_allow_app.label'))
-                            ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_allow_app.helper'))
-                            ->live()
-                            ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled')),
-                        Toggle::make('mfa_app_recoverable')
-                            ->label(__('filament-password-policy::password-policy.settings.fields.mfa_app_recoverable.label'))
-                            ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_app_recoverable.helper'))
-                            ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled') && (bool) $get('mfa_allow_app')),
-                    ])
+                    ->schema(function () use ($service): array {
+                        $availableRoles = $service->getAvailableTwoFactorRoles();
+
+                        $rolesField = $availableRoles !== []
+                            ? Select::make('mfa_roles')
+                                ->label(__('filament-password-policy::password-policy.settings.fields.mfa_roles.label'))
+                                ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_roles.helper'))
+                                ->multiple()
+                                ->searchable()
+                                ->preload()
+                                ->options($availableRoles)
+                            : TagsInput::make('mfa_roles')
+                                ->label(__('filament-password-policy::password-policy.settings.fields.mfa_roles.label'))
+                                ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_roles.helper'))
+                                ->placeholder(__('filament-password-policy::password-policy.settings.fields.mfa_roles.placeholder'));
+
+                        return [
+                            Toggle::make('mfa_enabled')
+                                ->label(__('filament-password-policy::password-policy.settings.fields.mfa_enabled.label'))
+                                ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_enabled.helper'))
+                                ->live()
+                                ->columnSpanFull(),
+                            Radio::make('mfa_scope')
+                                ->label(__('filament-password-policy::password-policy.settings.fields.mfa_scope.label'))
+                                ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_scope.helper'))
+                                ->options([
+                                    'all' => __('filament-password-policy::password-policy.settings.fields.mfa_scope.options.all'),
+                                    'roles' => __('filament-password-policy::password-policy.settings.fields.mfa_scope.options.roles'),
+                                ])
+                                ->inline()
+                                ->live()
+                                ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled'))
+                                ->columnSpanFull(),
+                            $rolesField
+                                ->required()
+                                ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled') && $get('mfa_scope') === 'roles')
+                                ->columnSpanFull(),
+                            Toggle::make('mfa_required')
+                                ->label(__('filament-password-policy::password-policy.settings.fields.mfa_required.label'))
+                                ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_required.helper'))
+                                ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled')),
+                            Toggle::make('mfa_allow_email')
+                                ->label(__('filament-password-policy::password-policy.settings.fields.mfa_allow_email.label'))
+                                ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_allow_email.helper'))
+                                ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled')),
+                            Toggle::make('mfa_allow_app')
+                                ->label(__('filament-password-policy::password-policy.settings.fields.mfa_allow_app.label'))
+                                ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_allow_app.helper'))
+                                ->live()
+                                ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled')),
+                            Toggle::make('mfa_app_recoverable')
+                                ->label(__('filament-password-policy::password-policy.settings.fields.mfa_app_recoverable.label'))
+                                ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_app_recoverable.helper'))
+                                ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled') && (bool) $get('mfa_allow_app')),
+                        ];
+                    })
                     ->columns(2),
             ])
             ->statePath('data');

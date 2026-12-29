@@ -50,6 +50,8 @@ class PasswordPolicyService
 
     protected ?Closure $canManageSettingsCallback = null;
 
+    protected ?Closure $requireTwoFactorCallback = null;
+
     /** @var array<string, bool> */
     protected array $userColumnCache = [];
 
@@ -58,9 +60,9 @@ class PasswordPolicyService
     ) {}
 
     /**
-     * Default values for all 27 password policy settings.
+     * Default values for all 29 password policy settings.
      *
-     * @return array<string, int|bool>
+     * @return array<string, int|bool|string|list<string>>
      */
     public function defaults(): array
     {
@@ -90,6 +92,8 @@ class PasswordPolicyService
             'max_failed_login_attempts' => (int) ($configured['max_failed_login_attempts'] ?? 5),
             'login_lockout_minutes' => (int) ($configured['login_lockout_minutes'] ?? 15),
             'mfa_enabled' => (bool) ($configured['mfa_enabled'] ?? false),
+            'mfa_scope' => $this->normalizeMfaScope($configured['mfa_scope'] ?? 'all'),
+            'mfa_roles' => $this->normalizeMfaRoles($configured['mfa_roles'] ?? []),
             'mfa_required' => (bool) ($configured['mfa_required'] ?? false),
             'mfa_allow_app' => (bool) ($configured['mfa_allow_app'] ?? true),
             'mfa_allow_email' => (bool) ($configured['mfa_allow_email'] ?? true),
@@ -188,6 +192,8 @@ class PasswordPolicyService
             'max_failed_login_attempts' => $maxFailedLogins,
             'login_lockout_minutes' => $lockoutMinutes,
             'mfa_enabled' => (bool) ($input['mfa_enabled'] ?? $defaults['mfa_enabled']),
+            'mfa_scope' => $this->normalizeMfaScope($input['mfa_scope'] ?? $defaults['mfa_scope']),
+            'mfa_roles' => $this->normalizeMfaRoles($input['mfa_roles'] ?? $defaults['mfa_roles']),
             'mfa_required' => (bool) ($input['mfa_required'] ?? $defaults['mfa_required']),
             'mfa_allow_app' => (bool) ($input['mfa_allow_app'] ?? $defaults['mfa_allow_app']),
             'mfa_allow_email' => (bool) ($input['mfa_allow_email'] ?? $defaults['mfa_allow_email']),
@@ -238,6 +244,8 @@ class PasswordPolicyService
             'max_failed_login_attempts' => $normalized['max_failed_login_attempts'],
             'login_lockout_minutes' => $normalized['login_lockout_minutes'],
             'mfa_enabled' => $normalized['mfa_enabled'],
+            'mfa_scope' => $normalized['mfa_scope'],
+            'mfa_roles_count' => count($normalized['mfa_roles']),
             'mfa_required' => $normalized['mfa_required'],
             'prevent_password_reuse' => $normalized['prevent_password_reuse'],
         ]);
@@ -864,6 +872,13 @@ class PasswordPolicyService
         return $this;
     }
 
+    public function requireTwoFactorUsing(?Closure $callback): static
+    {
+        $this->requireTwoFactorCallback = $callback;
+
+        return $this;
+    }
+
     public function usesExternalPassword(Authenticatable $user, ?Request $request = null): bool
     {
         if ($this->excludeExternalUserCallback !== null) {
@@ -1351,7 +1366,7 @@ class PasswordPolicyService
     /**
      * @return list<MultiFactorAuthenticationProvider>
      */
-    public function resolveActiveMfaProviders(): array
+    public function resolveActiveMfaProviders(?Authenticatable $user = null): array
     {
         if (! config('filament-password-policy.two_factor.enabled', true)) {
             return [];
@@ -1359,6 +1374,10 @@ class PasswordPolicyService
 
         $settings = $this->settings();
         if (! ($settings['mfa_enabled'] ?? false)) {
+            return [];
+        }
+
+        if ($user !== null && ! $this->userMatchesMfaScope($user)) {
             return [];
         }
 
@@ -1395,9 +1414,28 @@ class PasswordPolicyService
         return $providers;
     }
 
+    public function userMatchesMfaScope(Authenticatable $user, ?Request $request = null): bool
+    {
+        if ($this->requireTwoFactorCallback !== null) {
+            return (bool) ($this->requireTwoFactorCallback)($user, $request);
+        }
+
+        if (method_exists($user, 'requiresTwoFactorAuthentication')) {
+            return (bool) $user->requiresTwoFactorAuthentication($request);
+        }
+
+        $settings = $this->settings();
+
+        if (($settings['mfa_scope'] ?? 'all') !== 'roles') {
+            return true;
+        }
+
+        return $this->userMatchesAnyRole($user, (array) ($settings['mfa_roles'] ?? []));
+    }
+
     public function userHasTwoFactorEnabled(Authenticatable $user): bool
     {
-        foreach ($this->resolveActiveMfaProviders() as $provider) {
+        foreach ($this->resolveActiveMfaProviders($user) as $provider) {
             try {
                 if ($provider->isEnabled($user)) {
                     return true;
@@ -1449,7 +1487,11 @@ class PasswordPolicyService
             return false;
         }
 
-        if ($this->resolveActiveMfaProviders() === []) {
+        if (! $this->userMatchesMfaScope($user, $request)) {
+            return false;
+        }
+
+        if ($this->resolveActiveMfaProviders($user) === []) {
             return false;
         }
 
@@ -1552,6 +1594,12 @@ class PasswordPolicyService
             ]);
         }
 
+        if (($normalized['mfa_scope'] ?? 'all') === 'roles' && ($normalized['mfa_roles'] ?? []) === []) {
+            throw ValidationException::withMessages([
+                'data.mfa_roles' => $this->trans('validation.mfa_roles_required'),
+            ]);
+        }
+
         $userModelClass = $this->resolveUserModelClass();
         if ($userModelClass === null) {
             return;
@@ -1600,6 +1648,130 @@ class PasswordPolicyService
         $model = config("auth.providers.{$provider}.model");
 
         return is_string($model) && $model !== '' && class_exists($model) ? $model : null;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function getAvailableTwoFactorRoles(): array
+    {
+        $roles = [];
+
+        try {
+            $rolesTable = (string) config('permission.table_names.roles', 'roles');
+            if (Schema::hasTable($rolesTable)) {
+                foreach (DB::table($rolesTable)->orderBy('name')->pluck('name') as $name) {
+                    $trimmed = trim((string) $name);
+                    if ($trimmed !== '') {
+                        $roles[$trimmed] = $trimmed;
+                    }
+                }
+            }
+        } catch (Throwable) {
+        }
+
+        try {
+            $userModelClass = $this->resolveUserModelClass();
+            if ($userModelClass !== null) {
+                $userInstance = new $userModelClass;
+                if ($userInstance instanceof Model && $this->hasUserColumn($userInstance, 'role')) {
+                    foreach (DB::table($userInstance->getTable())->whereNotNull('role')->distinct()->pluck('role') as $role) {
+                        $trimmed = trim((string) $role);
+                        if ($trimmed !== '') {
+                            $roles[$trimmed] = $trimmed;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable) {
+        }
+
+        foreach ((array) $this->get('mfa_roles', []) as $savedRole) {
+            $trimmed = trim((string) $savedRole);
+            if ($trimmed !== '') {
+                $roles[$trimmed] = $trimmed;
+            }
+        }
+
+        ksort($roles);
+
+        return $roles;
+    }
+
+    /**
+     * @param  list<string>  $roles
+     */
+    protected function userMatchesAnyRole(Authenticatable $user, array $roles): bool
+    {
+        $normalizedRoles = $this->normalizeMfaRoles($roles);
+
+        if ($normalizedRoles === []) {
+            return false;
+        }
+
+        if (method_exists($user, 'hasAnyRole')) {
+            try {
+                if ($user->hasAnyRole($normalizedRoles)) {
+                    return true;
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        if (method_exists($user, 'hasRole')) {
+            foreach ($normalizedRoles as $role) {
+                try {
+                    if ($user->hasRole($role)) {
+                        return true;
+                    }
+                } catch (Throwable) {
+                }
+            }
+        }
+
+        $roleAttr = $user instanceof Model ? $user->getAttribute('role') : ($user->role ?? null);
+        if (is_string($roleAttr) && trim($roleAttr) !== '') {
+            return in_array(trim($roleAttr), $normalizedRoles, true);
+        }
+
+        if (is_array($roleAttr)) {
+            return array_intersect($normalizedRoles, $this->normalizeMfaRoles($roleAttr)) !== [];
+        }
+
+        return false;
+    }
+
+    protected function normalizeMfaScope(mixed $scope): string
+    {
+        return $scope === 'roles' ? 'roles' : 'all';
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function normalizeMfaRoles(mixed $roles): array
+    {
+        if (is_string($roles)) {
+            $roles = explode(',', $roles);
+        }
+
+        if (! is_array($roles)) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($roles as $role) {
+            if (! is_scalar($role)) {
+                continue;
+            }
+
+            $trimmed = trim((string) $role);
+            if ($trimmed !== '') {
+                $normalized[] = $trimmed;
+            }
+        }
+
+        return array_values(array_unique($normalized));
     }
 
     protected function mfaAppSecretColumn(): string

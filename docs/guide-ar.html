@@ -350,7 +350,7 @@ PasswordPolicyPlugin::make()
         </section>
 
         <section id="settings-table">
-            <h2>8. جدول الإعدادات الـ 27 والقيم الافتراضية</h2>
+            <h2>8. جدول الإعدادات الـ 29 والقيم الافتراضية</h2>
             <table>
                 <thead>
                 <tr><th>الإعداد</th><th>المفتاح</th><th>الافتراضي</th></tr>
@@ -379,6 +379,8 @@ PasswordPolicyPlugin::make()
                 <tr><td>عدد المحاولات الخاطئة المسموح بها</td><td><code class="inline">max_failed_login_attempts</code></td><td>5</td></tr>
                 <tr><td>مدة المنع بعد استنفاد المحاولات (بالدقائق)</td><td><code class="inline">login_lockout_minutes</code></td><td>15</td></tr>
                 <tr><td>تفعيل المصادقة الثنائية (2FA)</td><td><code class="inline">mfa_enabled</code></td><td>لا (false)</td></tr>
+                <tr><td>نطاق تطبيق المصادقة الثنائية</td><td><code class="inline">mfa_scope</code></td><td>'all'</td></tr>
+                <tr><td>الأدوار الوظيفية المستهدفة</td><td><code class="inline">mfa_roles</code></td><td>[]</td></tr>
                 <tr><td>إجبار جميع المستخدمين على المصادقة الثنائية</td><td><code class="inline">mfa_required</code></td><td>لا (false)</td></tr>
                 <tr><td>السماح بتطبيق المصادقة (TOTP / QR Code)</td><td><code class="inline">mfa_allow_app</code></td><td>نعم (true)</td></tr>
                 <tr><td>السماح برمز التحقق عبر البريد الإلكتروني</td><td><code class="inline">mfa_allow_email</code></td><td>نعم (true)</td></tr>

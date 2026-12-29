@@ -2,6 +2,13 @@
 
 All notable changes to `majid-shafik/filament-password-policy` will be documented in this file.
 
+## v1.3.0 - 2026-12-29
+
+### Added
+- **Role-Scoped Two-Factor Authentication**:
+  - Added `mfa_scope` (`all` or `roles`) and `mfa_roles` settings in `PasswordPolicySettingsPage`, `config/filament-password-policy.php`, and `PasswordPolicyService`, revealed conditionally once `mfa_enabled` is toggled on.
+  - Auto-discovers roles from Spatie Permission (`roles` table) or `users.role` in `PasswordPolicySettingsPage` (falling back to `TagsInput`), validates non-empty roles when `mfa_scope === 'roles'`, and supports programmatic scoping via `PasswordPolicyPlugin::requireTwoFactorUsing(...)` or `User::requiresTwoFactorAuthentication()`.
+
 ## v1.2.0 - 2026-12-29
 
 ### Added
