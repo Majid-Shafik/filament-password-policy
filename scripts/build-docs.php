@@ -322,6 +322,65 @@ HTML
             background: var(--code-bg); border: 1px solid var(--border);
             border-radius: 12px; padding: 1.25rem; overflow-x: auto; direction: ltr; text-align: center;
         }
+        main.doc-card p:has(> img), main.doc-card figure {
+            margin: 0.35rem 0;
+        }
+        main.doc-card img {
+            display: block;
+            width: 100%;
+            max-width: 100%;
+            height: auto;
+            border-radius: 14px;
+            border: 1px solid var(--border);
+            background: #0b0f17;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+            cursor: zoom-in;
+            transition: transform 0.18s ease, border-color 0.18s ease;
+        }
+        main.doc-card img:hover {
+            border-color: rgba(245, 158, 11, 0.45);
+        }
+        .img-caption-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-top: 0.45rem;
+            font-size: 0.8rem;
+            color: var(--muted);
+        }
+        .img-open-link {
+            color: #fbbf24;
+            font-weight: 700;
+            text-decoration: none;
+            padding: 0.18rem 0.65rem;
+            border-radius: 999px;
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            background: rgba(245, 158, 11, 0.08);
+        }
+        .img-open-link:hover { background: rgba(245, 158, 11, 0.18); text-decoration: none !important; }
+        .lightbox-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 2000;
+            background: rgba(5, 8, 15, 0.94);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            cursor: zoom-out;
+        }
+        .lightbox-overlay.open { display: flex; }
+        .lightbox-overlay img {
+            max-width: 96vw;
+            max-height: 94vh;
+            width: auto;
+            height: auto;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+        }
         .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
         table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
         th, td {
@@ -380,6 +439,36 @@ HTML
             setTimeout(() => button.innerText = old, 1400);
         });
     }
+
+    const lightbox = document.createElement('div');
+    lightbox.className = 'lightbox-overlay';
+    lightbox.innerHTML = '<img alt="">';
+    lightbox.addEventListener('click', () => lightbox.classList.remove('open'));
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') lightbox.classList.remove('open');
+    });
+    document.body.appendChild(lightbox);
+
+    document.querySelectorAll('main.doc-card img').forEach((img) => {
+        img.addEventListener('click', () => {
+            lightbox.querySelector('img').src = img.currentSrc || img.src;
+            lightbox.querySelector('img').alt = img.alt || '';
+            lightbox.classList.add('open');
+        });
+
+        const bar = document.createElement('div');
+        bar.className = 'img-caption-bar';
+        const label = document.createElement('span');
+        label.textContent = img.alt || '';
+        const link = document.createElement('a');
+        link.className = 'img-open-link';
+        link.href = img.getAttribute('src') || '#';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = 'فتح الصورة بدقة كاملة ↗';
+        bar.append(label, link);
+        img.insertAdjacentElement('afterend', bar);
+    });
 </script>
 {$mermaidScript}
 </body>

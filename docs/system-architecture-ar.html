@@ -134,6 +134,65 @@
             background: var(--code-bg); border: 1px solid var(--border);
             border-radius: 12px; padding: 1.25rem; overflow-x: auto; direction: ltr; text-align: center;
         }
+        main.doc-card p:has(> img), main.doc-card figure {
+            margin: 0.35rem 0;
+        }
+        main.doc-card img {
+            display: block;
+            width: 100%;
+            max-width: 100%;
+            height: auto;
+            border-radius: 14px;
+            border: 1px solid var(--border);
+            background: #0b0f17;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+            cursor: zoom-in;
+            transition: transform 0.18s ease, border-color 0.18s ease;
+        }
+        main.doc-card img:hover {
+            border-color: rgba(245, 158, 11, 0.45);
+        }
+        .img-caption-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-top: 0.45rem;
+            font-size: 0.8rem;
+            color: var(--muted);
+        }
+        .img-open-link {
+            color: #fbbf24;
+            font-weight: 700;
+            text-decoration: none;
+            padding: 0.18rem 0.65rem;
+            border-radius: 999px;
+            border: 1px solid rgba(245, 158, 11, 0.35);
+            background: rgba(245, 158, 11, 0.08);
+        }
+        .img-open-link:hover { background: rgba(245, 158, 11, 0.18); text-decoration: none !important; }
+        .lightbox-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 2000;
+            background: rgba(5, 8, 15, 0.94);
+            backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            cursor: zoom-out;
+        }
+        .lightbox-overlay.open { display: flex; }
+        .lightbox-overlay img {
+            max-width: 96vw;
+            max-height: 94vh;
+            width: auto;
+            height: auto;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+        }
         .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
         table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
         th, td {
@@ -179,32 +238,7 @@
 <p>هذا الدليل مخصّص للمطوّر والمراجع لفهم <strong>نقطة البداية ونقطة النهاية</strong> لكل وظيفة في الباكج، وكيف تتكامل مع Filament 4/5 وLaravel 12/13 من لحظة الإقلاع (<code>Boot</code>) حتى الحفظ في قاعدة البيانات.</p>
 <hr />
 <h2 id="section-1">1. المخطط العام لتدفق الطلبات والمصادقة</h2>
-<div class="mermaid-wrap"><pre class="mermaid">flowchart TD
-    Boot["1. ServiceProvider & Plugin Boot<br/>FilamentPasswordPolicyServiceProvider + PasswordPolicyPlugin"] --> LoginAttempt["2. محاولة تسجيل الدخول<br/>Filament Login / Laravel Auth"]
-
-    LoginAttempt -->|Event: Attempting / Livewire call| LockCheck{"هل الحساب محظور مؤقتًا؟<br/>PasswordPolicyService::ensureLoginNotLockedOut"}
-    LockCheck -->|نعم| LockBlock["منع الدخول + تنبيه خطر + ValidationException<br/>Event: LoginLockedOut"]
-    LockCheck -->|لا| CredCheck{"صحة البريد وكلمة المرور؟"}
-
-    CredCheck -->|خطأ: Event Failed| FailCount["زيادة العداد + تنبيه بالمحاولات المتبقية<br/>PasswordPolicyService::handleFailedLoginAttempt"]
-    FailCount -->|وصل للحد الأقصى| LockBlock
-
-    CredCheck -->|صحيح| MfaChallenge{"هل 2FA مفعلة للنظام والمستخدم؟<br/>Filament MultiFactorChallenge + resolveActiveMfaProviders"}
-    MfaChallenge -->|نعم| VerifyOtp["طلب رمز التطبيق TOTP / رمز البريد OTP"]
-    VerifyOtp -->|ناجح| LoginSuccess["Event: Login<br/>تصفير قفل الدخول + تسجيل login_at في الجلسة"]
-    MfaChallenge -->|لا| LoginSuccess
-
-    LoginSuccess --> ReqMiddleware["3. كل طلب داخل لوحة Filament<br/>Middleware: EnsurePasswordIsChanged"]
-    ReqMiddleware --> Watermark{"هل الجلسة أقدم من watermark؟<br/>shouldTerminateSessionByWatermark"}
-    Watermark -->|نعم| ForceLogout["تسجيل خروج وإلغاء الجلسة"]
-    Watermark -->|لا| CheckPwd{"هل يجب تغيير كلمة المرور؟<br/>shouldForcePasswordChange"}
-
-    CheckPwd -->|نعم| ForcePwdPage["توجيه إلى ForcePasswordChangePage<br/>تحديث password + مسح flag + إنهاء الجلسات الأخرى"]
-    CheckPwd -->|لا| Check2FA{"هل 2FA إجباري ولم يُعد للمستخدم؟<br/>shouldForceTwoFactorSetup"}
-
-    Check2FA -->|نعم| Setup2FAPage["توجيه إلى TwoFactorSetupPage<br/>إعداد App TOTP أو Email OTP ثم متابعة"]
-    Check2FA -->|لا| AllowPanel["السماح بدخول لوحة التحكم"]
-</pre></div>
+<p><img src="images/architecture-flow-ar.png" alt="المخطط العام لتدفق الطلبات والمصادقة" /></p>
 <hr />
 <h2 id="section-2">2. خريطة تتبّع كل وظيفة (من البداية إلى النهاية)</h2>
 <div class="table-wrap"><table>
@@ -263,35 +297,7 @@
 </table></div>
 <hr />
 <h2 id="section-3">3. مخطط تدفق المصادقة الثنائية (2FA Flow)</h2>
-<div class="mermaid-wrap"><pre class="mermaid">sequenceDiagram
-    actor Admin as مدير النظام
-    actor User as المستخدم
-    participant Settings as PasswordPolicySettingsPage
-    participant Plugin as PasswordPolicyPlugin
-    participant MW as EnsurePasswordIsChanged
-    participant Setup as TwoFactorSetupPage
-    participant Action as ResetTwoFactorAction
-
-    Admin->>Settings: تفعيل mfa_enabled (اختياري أو mfa_required إجباري)
-    Settings->>Settings: validateMfaConfiguration() (التأكد من Trait والأعمدة)
-    Plugin-->>User: تمرير resolveActiveMfaProviders() للوحة ديناميكيًا
-
-    User->>MW: طلب أي صفحة داخل اللوحة
-    MW->>MW: 1) فحص shouldForcePasswordChange() أولاً
-    MW->>MW: 2) فحص shouldForceTwoFactorSetup() ثانيًا
-    alt mfa_required = true ولم يفعّل المستخدم 2FA
-        MW-->>User: إعادة توجيه إلى TwoFactorSetupPage
-        User->>Setup: تفعيل App TOTP أو Email OTP
-        Setup-->>User: ظهور زر المتابعة -> الدخول للوحة
-    else اختياري أو مفعّل مسبقًا
-        MW-->>User: السماح بالوصول + التحدي عند تسجيل الدخول القادم
-    end
-
-    opt فقدان المستخدم لهاتفه
-        Admin->>Action: الضغط على Reset 2FA
-        Action->>Action: resetTwoFactorByAdmin() -> تصفير الأسرار والأكواد
-    end
-</pre></div>
+<p><img src="images/two-factor-flow-ar.png" alt="مخطط تدفق المصادقة الثنائية (2FA Flow)" /></p>
 <hr />
 <h2 id="section-4">4. جرد الملفات المضافة والمعدّلة حسب الوظيفة</h2>
 <h3>الإعداد والأمان العام</h3>
@@ -346,23 +352,37 @@
             setTimeout(() => button.innerText = old, 1400);
         });
     }
-</script>
-<script type="module">
-    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
-    mermaid.initialize({
-        startOnLoad: true,
-        theme: 'dark',
-        securityLevel: 'loose',
-        themeVariables: {
-            primaryColor: '#1e293b',
-            primaryTextColor: '#f8fafc',
-            primaryBorderColor: '#f59e0b',
-            lineColor: '#10b981',
-            secondaryColor: '#0f172a',
-            tertiaryColor: '#111827',
-            fontFamily: '"IBM Plex Sans Arabic", system-ui, sans-serif'
-        }
+
+    const lightbox = document.createElement('div');
+    lightbox.className = 'lightbox-overlay';
+    lightbox.innerHTML = '<img alt="">';
+    lightbox.addEventListener('click', () => lightbox.classList.remove('open'));
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') lightbox.classList.remove('open');
+    });
+    document.body.appendChild(lightbox);
+
+    document.querySelectorAll('main.doc-card img').forEach((img) => {
+        img.addEventListener('click', () => {
+            lightbox.querySelector('img').src = img.currentSrc || img.src;
+            lightbox.querySelector('img').alt = img.alt || '';
+            lightbox.classList.add('open');
+        });
+
+        const bar = document.createElement('div');
+        bar.className = 'img-caption-bar';
+        const label = document.createElement('span');
+        label.textContent = img.alt || '';
+        const link = document.createElement('a');
+        link.className = 'img-open-link';
+        link.href = img.getAttribute('src') || '#';
+        link.target = '_blank';
+        link.rel = 'noopener';
+        link.textContent = 'فتح الصورة بدقة كاملة ↗';
+        bar.append(label, link);
+        img.insertAdjacentElement('afterend', bar);
     });
 </script>
+
 </body>
 </html>

@@ -6,33 +6,7 @@
 
 ## 1. المخطط العام لتدفق الطلبات والمصادقة
 
-```mermaid
-flowchart TD
-    Boot["1. ServiceProvider & Plugin Boot<br/>FilamentPasswordPolicyServiceProvider + PasswordPolicyPlugin"] --> LoginAttempt["2. محاولة تسجيل الدخول<br/>Filament Login / Laravel Auth"]
-
-    LoginAttempt -->|Event: Attempting / Livewire call| LockCheck{"هل الحساب محظور مؤقتًا؟<br/>PasswordPolicyService::ensureLoginNotLockedOut"}
-    LockCheck -->|نعم| LockBlock["منع الدخول + تنبيه خطر + ValidationException<br/>Event: LoginLockedOut"]
-    LockCheck -->|لا| CredCheck{"صحة البريد وكلمة المرور؟"}
-
-    CredCheck -->|خطأ: Event Failed| FailCount["زيادة العداد + تنبيه بالمحاولات المتبقية<br/>PasswordPolicyService::handleFailedLoginAttempt"]
-    FailCount -->|وصل للحد الأقصى| LockBlock
-
-    CredCheck -->|صحيح| MfaChallenge{"هل 2FA مفعلة للنظام والمستخدم؟<br/>Filament MultiFactorChallenge + resolveActiveMfaProviders"}
-    MfaChallenge -->|نعم| VerifyOtp["طلب رمز التطبيق TOTP / رمز البريد OTP"]
-    VerifyOtp -->|ناجح| LoginSuccess["Event: Login<br/>تصفير قفل الدخول + تسجيل login_at في الجلسة"]
-    MfaChallenge -->|لا| LoginSuccess
-
-    LoginSuccess --> ReqMiddleware["3. كل طلب داخل لوحة Filament<br/>Middleware: EnsurePasswordIsChanged"]
-    ReqMiddleware --> Watermark{"هل الجلسة أقدم من watermark؟<br/>shouldTerminateSessionByWatermark"}
-    Watermark -->|نعم| ForceLogout["تسجيل خروج وإلغاء الجلسة"]
-    Watermark -->|لا| CheckPwd{"هل يجب تغيير كلمة المرور؟<br/>shouldForcePasswordChange"}
-
-    CheckPwd -->|نعم| ForcePwdPage["توجيه إلى ForcePasswordChangePage<br/>تحديث password + مسح flag + إنهاء الجلسات الأخرى"]
-    CheckPwd -->|لا| Check2FA{"هل 2FA إجباري ولم يُعد للمستخدم؟<br/>shouldForceTwoFactorSetup"}
-
-    Check2FA -->|نعم| Setup2FAPage["توجيه إلى TwoFactorSetupPage<br/>إعداد App TOTP أو Email OTP ثم متابعة"]
-    Check2FA -->|لا| AllowPanel["السماح بدخول لوحة التحكم"]
-```
+![المخطط العام لتدفق الطلبات والمصادقة](images/architecture-flow-ar.png)
 
 ---
 
@@ -53,36 +27,7 @@ flowchart TD
 
 ## 3. مخطط تدفق المصادقة الثنائية (2FA Flow)
 
-```mermaid
-sequenceDiagram
-    actor Admin as مدير النظام
-    actor User as المستخدم
-    participant Settings as PasswordPolicySettingsPage
-    participant Plugin as PasswordPolicyPlugin
-    participant MW as EnsurePasswordIsChanged
-    participant Setup as TwoFactorSetupPage
-    participant Action as ResetTwoFactorAction
-
-    Admin->>Settings: تفعيل mfa_enabled (اختياري أو mfa_required إجباري)
-    Settings->>Settings: validateMfaConfiguration() (التأكد من Trait والأعمدة)
-    Plugin-->>User: تمرير resolveActiveMfaProviders() للوحة ديناميكيًا
-
-    User->>MW: طلب أي صفحة داخل اللوحة
-    MW->>MW: 1) فحص shouldForcePasswordChange() أولاً
-    MW->>MW: 2) فحص shouldForceTwoFactorSetup() ثانيًا
-    alt mfa_required = true ولم يفعّل المستخدم 2FA
-        MW-->>User: إعادة توجيه إلى TwoFactorSetupPage
-        User->>Setup: تفعيل App TOTP أو Email OTP
-        Setup-->>User: ظهور زر المتابعة -> الدخول للوحة
-    else اختياري أو مفعّل مسبقًا
-        MW-->>User: السماح بالوصول + التحدي عند تسجيل الدخول القادم
-    end
-
-    opt فقدان المستخدم لهاتفه
-        Admin->>Action: الضغط على Reset 2FA
-        Action->>Action: resetTwoFactorByAdmin() -> تصفير الأسرار والأكواد
-    end
-```
+![مخطط تدفق المصادقة الثنائية (2FA Flow)](images/two-factor-flow-ar.png)
 
 ---
 
