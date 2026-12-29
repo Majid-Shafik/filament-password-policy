@@ -318,6 +318,117 @@
             margin-top: 28px;
         }
 
+        .footer-org {
+            margin-top: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--muted);
+            opacity: 0.9;
+        }
+
+        .footer-logo {
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            background: var(--primary-light);
+            border: 1px solid #cce0d7;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--primary);
+            flex-shrink: 0;
+        }
+
+        .share-card {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            background: linear-gradient(135deg, #ffffff 0%, var(--surface-soft) 100%);
+        }
+
+        .share-info h3 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 800;
+            color: var(--text);
+        }
+
+        .share-info p {
+            margin: 3px 0 0;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .share-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .share-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 9px 14px;
+            border-radius: 11px;
+            border: 1px solid var(--border);
+            background: #fff;
+            color: var(--text);
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+        }
+
+        .share-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.08);
+        }
+
+        .share-btn.whatsapp {
+            color: #128c7e;
+            border-color: #bfe8df;
+            background: #f0fdf9;
+        }
+
+        .share-btn.telegram {
+            color: #0088cc;
+            border-color: #bae6fd;
+            background: #f0f9ff;
+        }
+
+        .share-btn.email {
+            color: #475569;
+            border-color: #cbd5e1;
+            background: #f8fafc;
+        }
+
+        .share-btn.copy {
+            color: var(--primary-dark);
+            border-color: #c5ded3;
+            background: var(--primary-light);
+        }
+
+        .share-btn.copy.copied {
+            background: var(--primary);
+            border-color: var(--primary);
+            color: #fff;
+        }
+
+        .share-btn.native {
+            color: #fff;
+            background: var(--primary);
+            border-color: var(--primary);
+        }
+
         /* Lightbox */
         .lightbox {
             position: fixed;
@@ -345,7 +456,7 @@
             body {
                 background: #fff;
             }
-            .btn-print, .shot-caption {
+            .btn-print, .shot-caption, .share-card {
                 display: none !important;
             }
             .card {
@@ -580,8 +691,63 @@
             </div>
         </section>
 
+        <!-- Share -->
+        <section class="card share-card">
+            <div class="share-info">
+                <h3>مشاركة الدليل</h3>
+                <p>شارك رابط هذا الدليل مع زملائك لمساعدتهم في تفعيل المصادقة الثنائية بسهولة.</p>
+            </div>
+            <div class="share-actions">
+                <button type="button" id="copy-guide-link" class="share-btn copy">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                    </svg>
+                    <span>نسخ الرابط</span>
+                </button>
+                <a id="share-whatsapp" class="share-btn whatsapp" href="#" target="_blank" rel="noopener noreferrer">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12.03 2C6.51 2 2.04 6.47 2.04 12c0 1.76.46 3.48 1.34 5L2 22l5.13-1.35A9.93 9.93 0 0 0 12.03 22c5.52 0 9.99-4.47 9.99-10S17.55 2 12.03 2zm5.82 14.13c-.24.68-1.42 1.3-1.97 1.38-.52.08-1.18.11-1.91-.12-.44-.14-1-.33-1.72-.64-3.03-1.31-5-4.37-5.15-4.57-.15-.2-1.23-1.64-1.23-3.12 0-1.48.77-2.21 1.05-2.51.27-.3.6-.38.8-.38h.58c.19 0 .44-.07.69.52.25.6.86 2.09.94 2.24.08.15.13.33.03.53-.1.2-.15.33-.3.51-.15.18-.32.4-.45.54-.15.15-.31.31-.13.61.18.3.79 1.31 1.7 2.12 1.17 1.04 2.16 1.36 2.46 1.51.3.15.48.13.66-.08.18-.2.75-.88.95-1.18.2-.3.4-.25.68-.15.28.1 1.77.83 2.07.98.3.15.5.23.58.36.07.13.07.76-.17 1.44z"/>
+                    </svg>
+                    <span>واتساب</span>
+                </a>
+                <a id="share-telegram" class="share-btn telegram" href="#" target="_blank" rel="noopener noreferrer">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/>
+                    </svg>
+                    <span>تيليجرام</span>
+                </a>
+                <a id="share-email" class="share-btn email" href="#">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                        <polyline points="22,6 12,13 2,6"></polyline>
+                    </svg>
+                    <span>البريد</span>
+                </a>
+                <button type="button" id="native-share-btn" class="share-btn native" style="display: none;">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="18" cy="5" r="3"></circle>
+                        <circle cx="6" cy="12" r="3"></circle>
+                        <circle cx="18" cy="19" r="3"></circle>
+                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                    </svg>
+                    <span>مشاركة</span>
+                </button>
+            </div>
+        </section>
+
         <footer class="footer">
-            دليل إرشادي لمستخدمي النظام — المصادقة الثنائية (2FA)
+            <div>دليل إرشادي لمستخدمي النظام — المصادقة الثنائية (2FA)</div>
+            <div class="footer-org">
+                <span class="footer-logo" aria-hidden="true">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 2L4 5v6c0 5.25 3.4 10.15 8 11 4.6-.85 8-5.75 8-11V5l-8-3z"></path>
+                        <path d="M9 12l2 2 4-4"></path>
+                    </svg>
+                </span>
+                <span>الصندوق الاجتماعي للتنمية - وحدة تقنية المعلومات</span>
+            </div>
         </footer>
     </div>
 
@@ -596,6 +762,65 @@
                 document.getElementById('lightbox').classList.add('open');
             });
         });
+
+        (function () {
+            var shareUrl = window.location.href;
+            var shareTitle = 'دليل تفعيل المصادقة الثنائية (2FA)';
+            var shareText = shareTitle + ' - خطوة بخطوة: ' + shareUrl;
+
+            var wa = document.getElementById('share-whatsapp');
+            var tg = document.getElementById('share-telegram');
+            var em = document.getElementById('share-email');
+            var copyBtn = document.getElementById('copy-guide-link');
+            var nativeBtn = document.getElementById('native-share-btn');
+
+            if (wa) {
+                wa.href = 'https://wa.me/?text=' + encodeURIComponent(shareText);
+            }
+            if (tg) {
+                tg.href = 'https://t.me/share/url?url=' + encodeURIComponent(shareUrl) + '&text=' + encodeURIComponent(shareTitle);
+            }
+            if (em) {
+                em.href = 'mailto:?subject=' + encodeURIComponent(shareTitle) + '&body=' + encodeURIComponent(shareText);
+            }
+
+            if (copyBtn) {
+                copyBtn.addEventListener('click', function () {
+                    var label = copyBtn.querySelector('span');
+                    var markCopied = function () {
+                        copyBtn.classList.add('copied');
+                        if (label) label.textContent = 'تم نسخ الرابط';
+                        setTimeout(function () {
+                            copyBtn.classList.remove('copied');
+                            if (label) label.textContent = 'نسخ الرابط';
+                        }, 2200);
+                    };
+
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(shareUrl).then(markCopied);
+                    } else {
+                        var input = document.createElement('input');
+                        input.value = shareUrl;
+                        document.body.appendChild(input);
+                        input.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(input);
+                        markCopied();
+                    }
+                });
+            }
+
+            if (nativeBtn && navigator.share) {
+                nativeBtn.style.display = 'inline-flex';
+                nativeBtn.addEventListener('click', function () {
+                    navigator.share({
+                        title: shareTitle,
+                        text: 'دليل إرشادي خطوة بخطوة لتفعيل المصادقة الثنائية (2FA)',
+                        url: shareUrl
+                    }).catch(function () {});
+                });
+            }
+        })();
     </script>
 </body>
 </html>
