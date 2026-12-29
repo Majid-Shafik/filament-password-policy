@@ -156,6 +156,8 @@ return [
     'two_factor' => [
         'enabled' => true,
         'setup_slug' => 'two-factor-setup',
+        'guide_enabled' => true,
+        'guide_url' => null,
     ],
 
     /*

@@ -109,10 +109,31 @@ class TwoFactorSetupPage extends Page
     public function content(Schema $schema): Schema
     {
         return $schema
-            ->components([
+            ->components(array_values(array_filter([
                 $this->getMultiFactorAuthenticationContentComponent(),
+                $this->getGuideActionContentComponent(),
                 $this->getFooterActionsContentComponent(),
-            ]);
+            ])));
+    }
+
+    public function getGuideActionContentComponent(): ?Component
+    {
+        if (! (bool) config('filament-password-policy.two_factor.guide_enabled', true)) {
+            return null;
+        }
+
+        $guideUrl = config('filament-password-policy.two_factor.guide_url');
+        if (! is_string($guideUrl) || $guideUrl === '') {
+            $guideUrl = route('filament-password-policy.two-factor-guide');
+        }
+
+        return Actions::make([
+            Action::make('two_factor_guide')
+                ->label(__('filament-password-policy::password-policy.two_factor.guide_button'))
+                ->icon(Heroicon::OutlinedQuestionMarkCircle)
+                ->color('primary')
+                ->url($guideUrl, shouldOpenInNewTab: true),
+        ])->fullWidth();
     }
 
     public function getMultiFactorAuthenticationContentComponent(): Component

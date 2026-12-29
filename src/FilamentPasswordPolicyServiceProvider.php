@@ -7,6 +7,7 @@ use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Route;
 use MajidShafik\FilamentPasswordPolicy\Commands\InstallCommand;
 use MajidShafik\FilamentPasswordPolicy\Http\Middleware\EnsurePasswordIsChanged;
 use MajidShafik\FilamentPasswordPolicy\Services\PasswordGenerator;
@@ -47,6 +48,8 @@ class FilamentPasswordPolicyServiceProvider extends PackageServiceProvider
             $this->app->make(Router::class)->aliasMiddleware('password.policy', EnsurePasswordIsChanged::class);
         }
 
+        $this->registerTwoFactorGuideRoutes();
+
         Event::listen(Attempting::class, function (Attempting $event): void {
             app(PasswordPolicyService::class)->ensureLoginNotLockedOut(
                 $event->credentials,
@@ -75,6 +78,38 @@ class FilamentPasswordPolicyServiceProvider extends PackageServiceProvider
                     SessionWatermark::recordLogin($request->session(), $event->user, $event->guard);
                 }
             }
+        });
+    }
+
+    protected function registerTwoFactorGuideRoutes(): void
+    {
+        if ($this->app->routesAreCached()) {
+            return;
+        }
+
+        Route::middleware('web')->group(function (): void {
+            Route::get('/password-policy/2fa-guide', function () {
+                $htmlPath = __DIR__.'/../resources/guides/2fa/index.html';
+                abort_unless(is_file($htmlPath), 404);
+
+                $html = (string) file_get_contents($htmlPath);
+                $imagesBase = rtrim(route('filament-password-policy.two-factor-guide.image', ['file' => '__FILE__']), '/');
+                $imagesBase = str_replace('__FILE__', '', $imagesBase);
+                $html = str_replace('src="images/', 'src="'.$imagesBase, $html);
+
+                return response($html, 200, ['Content-Type' => 'text/html; charset=UTF-8']);
+            })->name('filament-password-policy.two-factor-guide');
+
+            Route::get('/password-policy/2fa-guide/images/{file}', function (string $file) {
+                $safeName = basename($file);
+                $path = __DIR__.'/../resources/guides/2fa/images/'.$safeName;
+
+                abort_unless(is_file($path), 404);
+
+                $mime = str_ends_with(strtolower($safeName), '.png') ? 'image/png' : 'image/jpeg';
+
+                return response()->file($path, ['Content-Type' => $mime]);
+            })->where('file', '[^/]+')->name('filament-password-policy.two-factor-guide.image');
         });
     }
 }

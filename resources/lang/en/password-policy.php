@@ -241,6 +241,7 @@ return [
         'subheading' => 'Your organization requires two-factor authentication. Set up at least one verification method below before accessing the rest of the system.',
         'continue' => 'Continue to Dashboard',
         'logout' => 'Log Out',
+        'guide_button' => 'Need help? Open Step-by-Step 2FA Guide',
         'api_blocked' => 'You must complete two-factor authentication setup before accessing this resource.',
     ],
     'login_lockout' => [

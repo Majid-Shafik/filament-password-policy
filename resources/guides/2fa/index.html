@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>دليل المستخدم: تفعيل المصادقة الثنائية (2FA)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #f6f8f7;
+            --surface: #ffffff;
+            --surface-soft: #f0f5f2;
+            --border: #dce5df;
+            --text: #18231d;
+            --muted: #5a6b61;
+            --primary: #1f7a53;
+            --primary-dark: #155c3d;
+            --primary-light: #e6f4ed;
+            --accent: #65a30d;
+            --warning-bg: #fffbeb;
+            --warning-border: #fde68a;
+            --warning-text: #92400e;
+            --shadow: 0 10px 30px -10px rgba(20, 45, 32, 0.08);
+            --radius: 16px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: "Tajawal", "Segoe UI", Tahoma, Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.75;
+        }
+
+        button, input {
+            font-family: inherit;
+        }
+
+        .container {
+            max-width: 980px;
+            margin: 0 auto;
+            padding: 28px 18px 60px;
+        }
+
+        .hero {
+            background: linear-gradient(135deg, #134e35 0%, #1f7a53 60%, #2a9165 100%);
+            color: #ffffff;
+            border-radius: 22px;
+            padding: 34px 28px;
+            box-shadow: var(--shadow);
+            margin-bottom: 26px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hero-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            padding: 5px 14px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        .hero h1 {
+            margin: 0 0 10px;
+            font-size: clamp(24px, 4vw, 32px);
+            font-weight: 800;
+        }
+
+        .hero p {
+            margin: 0;
+            font-size: 15.5px;
+            color: rgba(255, 255, 255, 0.92);
+            max-width: 720px;
+        }
+
+        .hero-actions {
+            margin-top: 18px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .btn-print {
+            background: rgba(255, 255, 255, 0.18);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            border-radius: 10px;
+            padding: 8px 16px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: background 0.2s;
+        }
+
+        .btn-print:hover {
+            background: rgba(255, 255, 255, 0.28);
+        }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            box-shadow: var(--shadow);
+            margin-bottom: 22px;
+        }
+
+        .step-header {
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+            margin-bottom: 16px;
+        }
+
+        .step-num {
+            width: 38px;
+            height: 38px;
+            border-radius: 12px;
+            background: var(--primary);
+            color: #fff;
+            font-weight: 800;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .step-title {
+            margin: 0;
+            font-size: 19px;
+            font-weight: 800;
+            color: var(--text);
+        }
+
+        .step-subtitle {
+            margin: 4px 0 0;
+            font-size: 14.5px;
+            color: var(--muted);
+        }
+
+        .store-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 14px;
+            margin-top: 16px;
+        }
+
+        .store-btn {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 16px 18px;
+            border-radius: 14px;
+            text-decoration: none;
+            color: #fff;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .store-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 22px rgba(0, 0, 0, 0.14);
+        }
+
+        .store-btn.android {
+            background: linear-gradient(135deg, #1b5e20, #2e7d32);
+        }
+
+        .store-btn.ios {
+            background: linear-gradient(135deg, #1f2937, #111827);
+        }
+
+        .store-icon {
+            width: 42px;
+            height: 42px;
+            background: rgba(255, 255, 255, 0.14);
+            border-radius: 11px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .store-meta small {
+            display: block;
+            font-size: 12px;
+            opacity: 0.88;
+        }
+
+        .store-meta strong {
+            display: block;
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .alert {
+            background: var(--warning-bg);
+            border: 1px solid var(--warning-border);
+            color: var(--warning-text);
+            border-radius: 12px;
+            padding: 13px 16px;
+            font-size: 14px;
+            margin: 14px 0 0;
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+        }
+
+        .alert.info {
+            background: var(--primary-light);
+            border-color: #bfe3cf;
+            color: var(--primary-dark);
+        }
+
+        .bullets {
+            margin: 10px 0 0;
+            padding: 0 20px 0 0;
+            color: var(--text);
+            font-size: 15px;
+        }
+
+        .bullets li {
+            margin-bottom: 6px;
+        }
+
+        .shot-wrap {
+            margin-top: 16px;
+            background: var(--surface-soft);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 10px;
+            text-align: center;
+        }
+
+        .shot-wrap img {
+            max-width: 100%;
+            height: auto;
+            border-radius: 10px;
+            border: 1px solid #d5ded8;
+            cursor: zoom-in;
+            display: block;
+            margin: 0 auto;
+        }
+
+        .shot-caption {
+            margin-top: 8px;
+            font-size: 12.5px;
+            color: var(--muted);
+        }
+
+        .faq-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+            gap: 14px;
+            margin-top: 12px;
+        }
+
+        .faq-item {
+            background: var(--surface-soft);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 14px 16px;
+        }
+
+        .faq-item h4 {
+            margin: 0 0 6px;
+            font-size: 15px;
+            color: var(--primary-dark);
+        }
+
+        .faq-item p {
+            margin: 0;
+            font-size: 13.5px;
+            color: var(--muted);
+        }
+
+        .footer {
+            text-align: center;
+            color: var(--muted);
+            font-size: 13px;
+            margin-top: 28px;
+        }
+
+        /* Lightbox */
+        .lightbox {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.82);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            z-index: 9999;
+        }
+
+        .lightbox.open {
+            display: flex;
+        }
+
+        .lightbox img {
+            max-width: 95vw;
+            max-height: 92vh;
+            border-radius: 12px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+        }
+
+        @media print {
+            body {
+                background: #fff;
+            }
+            .btn-print, .shot-caption {
+                display: none !important;
+            }
+            .card {
+                box-shadow: none;
+                break-inside: avoid;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header class="hero">
+            <div class="hero-badge">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                </svg>
+                دليل المستخدم — الأمان والمصادقة الثنائية (2FA)
+            </div>
+            <h1>تفعيل المصادقة الثنائية (2FA) خطوة بخطوة</h1>
+            <p>لحماية حسابك وبيانات النظام، يتطلب النظام تفعيل التحقق الثنائي باستخدام تطبيق <strong>Google Authenticator</strong> على هاتفك (أو عبر البريد الإلكتروني إذا كان متاحاً). اتبع الخطوات السريعة التالية لإتمام التفعيل في أقل من دقيقتين.</p>
+            <div class="hero-actions">
+                <button type="button" class="btn-print" onclick="window.print()">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 9 6 2 18 2 18 9"></polyline>
+                        <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+                        <rect x="6" y="14" width="12" height="8"></rect>
+                    </svg>
+                    طباعة الدليل / حفظ PDF
+                </button>
+            </div>
+        </header>
+
+        <!-- Step 1 -->
+        <section class="card">
+            <div class="step-header">
+                <div class="step-num">1</div>
+                <div>
+                    <h2 class="step-title">تنزيل تطبيق Google Authenticator على هاتفك</h2>
+                    <p class="step-subtitle">قم بتثبيت التطبيق المجاني الرسمي من متجر Google Play (لأجهزة أندرويد) أو App Store (لأجهزة آيفون) قبل البدء.</p>
+                </div>
+            </div>
+
+            <div class="store-grid">
+                <a class="store-btn android" href="https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2" target="_blank" rel="noopener noreferrer">
+                    <div class="store-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M3.609 1.814L13.792 12 3.61 22.186a1.75 1.75 0 0 1-.61-1.335V3.149c0-.517.224-.998.609-1.335zm10.89 10.893l2.302 2.302-10.937 6.333 8.635-8.635zm3.199-3.198l2.807 1.626a1 1 0 0 1 0 1.73l-2.808 1.626L15.206 12l2.492-2.491zM5.864 2.658L16.801 8.99l-2.302 2.302-8.635-8.634z"/>
+                        </svg>
+                    </div>
+                    <div class="store-meta">
+                        <small>متوفر لأجهزة أندرويد</small>
+                        <strong>تنزيل من Google Play</strong>
+                    </div>
+                </a>
+
+                <a class="store-btn ios" href="https://apps.apple.com/app/google-authenticator/id388497605" target="_blank" rel="noopener noreferrer">
+                    <div class="store-icon">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.68-.83 1.14-1.98 1.01-3.13-.98.04-2.17.65-2.87 1.48-.62.72-1.17 1.89-1.02 3.01 1.1.09 2.21-.55 2.88-1.36z"/>
+                        </svg>
+                    </div>
+                    <div class="store-meta">
+                        <small>متوفر لأجهزة آيفون وآيباد</small>
+                        <strong>تنزيل من App Store</strong>
+                    </div>
+                </a>
+            </div>
+        </section>
+
+        <!-- Step 2 -->
+        <section class="card">
+            <div class="step-header">
+                <div class="step-num">2</div>
+                <div>
+                    <h2 class="step-title">تسجيل الدخول إلى النظام</h2>
+                    <p class="step-subtitle">أدخل بريدك الإلكتروني الرسمي وكلمة المرور، ثم اضغط على زر <strong>تسجيل الدخول</strong>.</p>
+                </div>
+            </div>
+            <div class="shot-wrap">
+                <img src="images/تسجيل-الدخول-موضح-ESMP.png" alt="شاشة تسجيل الدخول">
+                <div class="shot-caption">اضغط على الصورة للتكبير</div>
+            </div>
+        </section>
+
+        <!-- Step 3 -->
+        <section class="card">
+            <div class="step-header">
+                <div class="step-num">3</div>
+                <div>
+                    <h2 class="step-title">بدء إعداد تطبيق المصادقة الثنائية</h2>
+                    <p class="step-subtitle">عند أول دخول سيحوّلك النظام تلقائياً إلى شاشة <strong>"يجب إعداد المصادقة الثنائية للمتابعة"</strong>. اضغط على <strong>إعداد</strong> بجانب <strong>تطبيق المصادقة الثنائية</strong>.</p>
+                </div>
+            </div>
+            <div class="shot-wrap">
+                <img src="images/بدء-الاعداد-موضح-ESMP.png" alt="شاشة طلب إعداد المصادقة الثنائية">
+                <div class="shot-caption">اضغط على زر "إعداد" بجانب تطبيق المصادقة الثنائية</div>
+            </div>
+        </section>
+
+        <!-- Step 4 -->
+        <section class="card">
+            <div class="step-header">
+                <div class="step-num">4</div>
+                <div>
+                    <h2 class="step-title">فتح تطبيق المصادقة والضغط على زر الإضافة (+)</h2>
+                    <p class="step-subtitle">افتح تطبيق <strong>Google Authenticator</strong> على هاتفك، واضغط على زر الإضافة <strong>(+)</strong> في أسفل الشاشة ثم اختر <strong>مسح رمز الاستجابة السريعة (Scan a QR code)</strong>.</p>
+                </div>
+            </div>
+            <div class="shot-wrap">
+                <img src="images/فتح-تطبيق-المصادقة-ESMP.png" alt="فتح تطبيق Google Authenticator والضغط على زر الإضافة">
+                <div class="shot-caption">اضغط على (+) ثم اختر "مسح رمز الاستجابة السريعة"</div>
+            </div>
+        </section>
+
+        <!-- Step 5 -->
+        <section class="card">
+            <div class="step-header">
+                <div class="step-num">5</div>
+                <div>
+                    <h2 class="step-title">مسح رمز QR وحفظ رموز الاسترداد الاحتياطية</h2>
+                    <p class="step-subtitle">وجّه كاميرا الهاتف نحو رمز QR الظاهر على شاشة النظام، ثم أدخل الرمز المكون من 6 أرقام وكلمة المرور الحالية واحفظ رموز الاسترداد.</p>
+                </div>
+            </div>
+            <ul class="bullets">
+                <li>امسح رمز QR الظاهر في النظام (أو أدخل الرمز اليدوي في التطبيق).</li>
+                <li>أدخل الرمز المؤقت المكون من <strong>6 أرقام</strong> الذي يظهر داخل التطبيق، وأدخل <strong>كلمة المرور الحالية</strong> ثم اضغط <strong>الخطوة التالية</strong>.</li>
+                <li>انسخ أو نزّل <strong>رموز الاسترداد الاحتياطية</strong> واحفظها في مكان آمن (ستحتاجها إذا فقدت هاتفك).</li>
+                <li>اضغط على زر <strong>تفعيل تطبيق المصادقة</strong>.</li>
+            </ul>
+            <div class="alert">
+                <strong>ما هي رموز الاسترداد الاحتياطية ولماذا تحفظها؟</strong>
+                <span>هي أكواد طوارئ تُعرض مرة واحدة فقط؛ إذا ضاع هاتفك أو فرمتّه أو حذفت التطبيق بالخطأ، يمكنك استخدام أي رمز منها لتسجيل الدخول بدلاً من رمز التطبيق. اضغط على <strong>نسخ</strong> أو <strong>تنزيل</strong> لحفظها في مكان آمن (مثل بريدك أو ملف على جهازك) قبل الضغط على <strong>تفعيل تطبيق المصادقة</strong>.</span>
+            </div>
+            <div class="shot-wrap">
+                <img src="images/الاعداد-موضح-ESMP.png" alt="شاشة مسح رمز QR وإدخال رمز التحقق">
+                <div class="shot-caption">1) امسح رمز QR وأدخل الرمز المكون من 6 أرقام وكلمة المرور الحالية</div>
+            </div>
+            <div class="shot-wrap">
+                <img src="images/رموز-الاسترداد-موضحة-ESMP.png" alt="شاشة رموز الاسترداد وتفعيل تطبيق المصادقة">
+                <div class="shot-caption">2) احفظ رموز الاسترداد ثم اضغط "تفعيل تطبيق المصادقة"</div>
+            </div>
+        </section>
+
+        <!-- Step 6 -->
+        <section class="card">
+            <div class="step-header">
+                <div class="step-num">6</div>
+                <div>
+                    <h2 class="step-title">المتابعة والدخول إلى النظام</h2>
+                    <p class="step-subtitle">بعد التفعيل ستتغير الحالة إلى <strong style="color: var(--primary);">مفعل</strong>، اضغط على زر <strong>المتابعة إلى النظام</strong> للانتقال إلى لوحة التحكم.</p>
+                </div>
+            </div>
+            <div class="shot-wrap">
+                <img src="images/اكتمال-التفعيل-موضح-ESMP.png" alt="اكتمال تفعيل المصادقة الثنائية">
+                <div class="shot-caption">اضغط "المتابعة إلى النظام"</div>
+            </div>
+        </section>
+
+        <!-- Step 7 -->
+        <section class="card">
+            <div class="step-header">
+                <div class="step-num">7</div>
+                <div>
+                    <h2 class="step-title">تسجيل الدخول في المرات القادمة</h2>
+                    <p class="step-subtitle">في كل مرة تسجل فيها الدخول بالبريد وكلمة المرور، سيطلب النظام إدخال الرمز المتجدد المكون من 6 أرقام من تطبيق Google Authenticator.</p>
+                </div>
+            </div>
+            <div class="shot-wrap">
+                <img src="images/تأكيد-الدخول-موضح-ESMP.png" alt="إدخال رمز التحقق المكون من 6 أرقام">
+                <div class="shot-caption">أدخل الرمز من التطبيق ثم اضغط "تأكيد تسجيل الدخول"</div>
+            </div>
+        </section>
+
+        <!-- Step 8 -->
+        <section class="card">
+            <div class="step-header">
+                <div class="step-num">8</div>
+                <div>
+                    <h2 class="step-title">إدارة المصادقة الثنائية لاحقاً من الملف الشخصي</h2>
+                    <p class="step-subtitle">يمكنك في أي وقت الدخول إلى <strong>الملف الشخصي</strong> وفتح قسم <strong>المصادقة الثنائية (2FA)</strong> لإعادة إنشاء رموز الاسترداد أو إعداد التحقق عبر البريد الإلكتروني.</p>
+                </div>
+            </div>
+            <div class="shot-wrap">
+                <img src="images/الملف-الشخصي-ESMP.png" alt="قسم المصادقة الثنائية في الملف الشخصي">
+                <div class="shot-caption">1) إدارة المصادقة الثنائية من صفحة الملف الشخصي</div>
+            </div>
+            <div class="shot-wrap">
+                <img src="images/تعطيل-تطبيق-المصادقة-ESMP.png" alt="شاشة تعطيل تطبيق المصادقة الثنائية">
+                <div class="shot-caption">2) عند الرغبة في تعطيل التطبيق، أدخل كلمة المرور الحالية والرمز المكون من 6 أرقام ثم اضغط "تعطيل تطبيق المصادقة"</div>
+            </div>
+        </section>
+
+        <!-- FAQ -->
+        <section class="card">
+            <h2 class="step-title">أسئلة شائعة</h2>
+            <div class="faq-grid">
+                <div class="faq-item">
+                    <h4>الرمز من التطبيق يظهر أنه غير صحيح؟</h4>
+                    <p>تأكد أن وقت وتاريخ الهاتف مضبوطان على <strong>التوقيت التلقائي (Automatic Date &amp; Time)</strong>، لأن رموز التطبيق تعتمد على توقيت الجهاز.</p>
+                </div>
+                <div class="faq-item">
+                    <h4>ماذا لو غيّرت هاتفي أو فقدته؟</h4>
+                    <p>استخدم أحد <strong>رموز الاسترداد</strong> من شاشة التحقق عبر الضغط على "استخدم رمز الاسترداد بدلاً من ذلك"، أو اطلب من مسؤول النظام إعادة تعيين المصادقة الثنائية لحسابك.</p>
+                </div>
+                <div class="faq-item">
+                    <h4>هل يحتاج التطبيق إلى إنترنت؟</h4>
+                    <p>لا، تطبيق Google Authenticator يولّد الأرقام محلياً على هاتفك حتى بدون اتصال بالإنترنت.</p>
+                </div>
+            </div>
+        </section>
+
+        <footer class="footer">
+            دليل إرشادي لمستخدمي النظام — المصادقة الثنائية (2FA)
+        </footer>
+    </div>
+
+    <div id="lightbox" class="lightbox" onclick="this.classList.remove('open')">
+        <img id="lightbox-img" src="" alt="">
+    </div>
+
+    <script>
+        document.querySelectorAll('.shot-wrap img').forEach(function (img) {
+            img.addEventListener('click', function () {
+                document.getElementById('lightbox-img').src = this.src;
+                document.getElementById('lightbox').classList.add('open');
+            });
+        });
+    </script>
+</body>
+</html>
