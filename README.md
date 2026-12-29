@@ -9,7 +9,7 @@
 
 A unified, lightweight, and extensible **Password Policy Management** plugin for **Filament 4/5** and **Laravel 12/13** by **Majid Shafik** — supporting **Arabic & English**, **RTL & LTR**, multi-panel / multi-guard architectures, external SSO account exclusion, and zero-bloat integration into existing `UserResource` implementations.
 
-> **Read this guide in Arabic:** [README.ar.md](README.ar.md) | [Interactive Arabic HTML Guide](docs/guide-ar.html)
+> **Read this guide in Arabic:** [README.ar.md](README.ar.md) | [Interactive Arabic HTML Guide](docs/guide-ar.html) | [Arabic Architecture & Trace Map](docs/system-architecture-ar.md)
 
 ![Filament Password Policy Banner](https://raw.githubusercontent.com/Majid-Shafik/filament-password-policy/main/art/banner.png)
 
@@ -17,7 +17,7 @@ A unified, lightweight, and extensible **Password Policy Management** plugin for
 
 ## Key Features
 
-- **Centralized Settings Page (`PasswordPolicySettingsPage`)**: Configure 22 policy rules in 5 organized sections with cached reads, automatic cache invalidation, conditional controls, and a confirmation-guarded **Restore Defaults** action.
+- **Centralized Settings Page (`PasswordPolicySettingsPage`)**: Configure 27 policy rules in 6 organized sections with cached reads, automatic cache invalidation, conditional controls, and a confirmation-guarded **Restore Defaults** action.
 - **Single Source of Truth (`PasswordPolicy` / `PasswordPolicyService`)**: Reuse identical server-side validation rules and lifecycle operations across Filament forms, custom profile pages, forgot-password controllers, and REST APIs.
 - **CSPRNG `PasswordGenerator`**: Generates cryptographically secure random passwords (`random_int`), defaulting to 20 characters, always satisfying complexity rules even when strong-password enforcement is turned off.
 - **Drop-In `PasswordInput` Component**: `PasswordInput::make('password')` with reveal toggle, generate button, copy-to-clipboard button, live 4-segment strength meter, rule checklist, auto-filled confirmation, and blank-password preservation on edit.
@@ -25,6 +25,7 @@ A unified, lightweight, and extensible **Password Policy Management** plugin for
 - **Admin Table/Page Actions**: Drop-in `ResetPasswordAction` and `ForcePasswordChangeAction` with server-side permission checks.
 - **Hashed Password History**: Optional non-reusable hashed password history with configurable retention count and automatic pruning.
 - **Login Lockout & Brute-Force Protection**: Configurable failed password attempt limit and lockout duration (default: 5 attempts / 15 minutes) with remaining-attempts warning notifications, danger lockout alerts, automatic unlock on expiry or admin reset, and full Filament & Laravel Auth support.
+- **Optional & Enforced Two-Factor Authentication (2FA / MFA)**: Admin-toggleable Authenticator App (TOTP + recovery codes) and Email OTP via Filament's native MFA engine, optional per-user enrollment or system-wide mandatory setup (`TwoFactorSetupPage`), external SSO exemption, and a ready-made `ResetTwoFactorAction` for admins.
 - **Cross-Driver Session Termination**: Terminates other sessions on password change/reset while keeping the user's active session intact, plus optional Sanctum/API token revocation.
 - **No Leaked Password External Calls**: Does **not** call Have I Been Pwned or any external API (`uncompromised()` is intentionally omitted).
 - **Full Bilingual Parity**: Out-of-the-box Arabic & English translations + automatic fallback to `.env` `APP_LOCALE`.
@@ -180,20 +181,61 @@ protected function afterCreate(): void
 
 In your `EditUser` page, when a new password is entered, run it through `PasswordPolicy::resetPasswordByAdmin(...)` so history, `password_changed_at`, `force_change_after_admin_reset`, session termination, and events are applied consistently.
 
-### Adding `ResetPasswordAction` & `ForcePasswordChangeAction`
+### Adding `ResetPasswordAction`, `ForcePasswordChangeAction` & `ResetTwoFactorAction`
 
 Drop the pre-built actions directly into your `UsersTable`:
 
 ```php
 use MajidShafik\FilamentPasswordPolicy\Actions\ForcePasswordChangeAction;
 use MajidShafik\FilamentPasswordPolicy\Actions\ResetPasswordAction;
+use MajidShafik\FilamentPasswordPolicy\Actions\ResetTwoFactorAction;
 
 ->recordActions([
     ResetPasswordAction::make(),
     ForcePasswordChangeAction::make(),
+    ResetTwoFactorAction::make(),
     // ...
 ])
 ```
+
+---
+
+## Optional & Enforced Two-Factor Authentication (2FA / MFA)
+
+`PasswordPolicyPlugin` integrates dynamically with Filament 4 & 5's built-in MFA (`AppAuthentication` + `EmailAuthentication`), controlled live from `PasswordPolicySettingsPage` (even with `route:cache` enabled).
+
+1. Implement Filament's MFA contracts on your `User` model and add the `HasTwoFactorAuthentication` trait (alongside `HasPasswordPolicy`):
+
+```php
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\Email\Contracts\HasEmailAuthentication;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use MajidShafik\FilamentPasswordPolicy\Concerns\HasPasswordPolicy;
+use MajidShafik\FilamentPasswordPolicy\Concerns\HasTwoFactorAuthentication;
+
+class User extends Authenticatable implements HasAppAuthentication, HasAppAuthenticationRecovery, HasEmailAuthentication
+{
+    use HasPasswordPolicy;
+    use HasTwoFactorAuthentication;
+
+    protected function casts(): array
+    {
+        return [
+            'password' => 'hashed',
+            'must_change_password' => 'boolean',
+            'password_changed_at' => 'datetime',
+            'app_authentication_secret' => 'encrypted',
+            'app_authentication_recovery_codes' => 'encrypted:array',
+            'has_email_authentication' => 'boolean',
+        ];
+    }
+}
+```
+
+2. Ensure the published migrations (including `add_two_factor_columns_to_users_table`) are migrated (`php artisan migrate`) and enable `->profile()` on your Filament panel so users can manage optional 2FA in their profile.
+3. In **Password Policy** settings, enable `mfa_enabled` (optional per user) and optionally `mfa_required` (redirects users without 2FA to `TwoFactorSetupPage`). External SSO accounts (`usesExternalPassword()`) are automatically exempt.
+4. Use `ResetTwoFactorAction::make()` on `UsersTable` so admins can reset a user's 2FA if they lose access to their authenticator device.
 
 ---
 
@@ -320,6 +362,7 @@ The package checks permissions without hardcoding role names:
 - Settings page: `manage_password_policy` (or custom via `->permission(...)` or `->canAccessSettings(...)`).
 - Admin password reset: `reset_user_password` (falls back to `Gate::allows('update', $targetUser)`).
 - Manual force change: `force_user_password_change` (falls back to `reset_user_password` / `update` policy).
+- Admin 2FA reset: `reset_user_two_factor` (falls back to `reset_user_password` / `update` policy).
 
 With **Filament Shield**, simply publish or create those permissions and assign them to the desired roles, or map `->permission('View:PasswordPolicySettingsPage')` on the plugin.
 
@@ -336,6 +379,7 @@ All events dispatch standard Laravel events containing **zero** plaintext passwo
 - `MajidShafik\FilamentPasswordPolicy\Events\ForcePasswordChangeCompleted`
 - `MajidShafik\FilamentPasswordPolicy\Events\PasswordPolicySettingsUpdated`
 - `MajidShafik\FilamentPasswordPolicy\Events\LoginLockedOut`
+- `MajidShafik\FilamentPasswordPolicy\Events\TwoFactorAuthenticationReset`
 
 Listen to any event in `EventServiceProvider` / `AppServiceProvider` to record entries in `spatie/laravel-activitylog` or your custom audit table.
 
@@ -352,7 +396,7 @@ Listen to any event in `EventServiceProvider` / `AppServiceProvider` to record e
 
 ---
 
-## All 22 Settings & Defaults
+## All 27 Settings & Defaults
 
 | Setting | Key | Default |
 | --- | --- | --- |
@@ -378,6 +422,11 @@ Listen to any event in `EventServiceProvider` / `AppServiceProvider` to record e
 | Lock login after failed password attempts | `lockout_on_failed_logins` | `false` |
 | Maximum failed login attempts | `max_failed_login_attempts` | `5` |
 | Lockout duration (minutes) | `login_lockout_minutes` | `15` |
+| Enable two-factor authentication (2FA) | `mfa_enabled` | `false` |
+| Require two-factor authentication for all users | `mfa_required` | `false` |
+| Allow Authenticator App (TOTP / QR Code) | `mfa_allow_app` | `true` |
+| Allow Email verification code (OTP) | `mfa_allow_email` | `true` |
+| Enable 2FA recovery codes | `mfa_app_recoverable` | `true` |
 
 ---
 

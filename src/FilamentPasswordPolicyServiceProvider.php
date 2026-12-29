@@ -30,6 +30,7 @@ class FilamentPasswordPolicyServiceProvider extends PackageServiceProvider
             ->hasMigrations([
                 'create_password_policy_settings_table',
                 'add_password_policy_columns_to_users_table',
+                'add_two_factor_columns_to_users_table',
                 'create_password_histories_table',
             ])
             ->hasCommand(InstallCommand::class);

@@ -12,7 +12,7 @@ use MajidShafik\FilamentPasswordPolicy\Tests\TestCase;
 
 class PasswordPolicySettingsTest extends TestCase
 {
-    public function test_default_settings_match_all_22_configured_values(): void
+    public function test_default_settings_match_all_27_configured_values(): void
     {
         $service = app(PasswordPolicyService::class);
 
@@ -39,6 +39,11 @@ class PasswordPolicySettingsTest extends TestCase
             'lockout_on_failed_logins' => false,
             'max_failed_login_attempts' => 5,
             'login_lockout_minutes' => 15,
+            'mfa_enabled' => false,
+            'mfa_required' => false,
+            'mfa_allow_app' => true,
+            'mfa_allow_email' => true,
+            'mfa_app_recoverable' => true,
         ], $service->settings());
     }
 
@@ -71,6 +76,11 @@ class PasswordPolicySettingsTest extends TestCase
                 'lockout_on_failed_logins' => true,
                 'max_failed_login_attempts' => 3,
                 'login_lockout_minutes' => 20,
+                'mfa_enabled' => true,
+                'mfa_required' => true,
+                'mfa_allow_app' => true,
+                'mfa_allow_email' => false,
+                'mfa_app_recoverable' => false,
             ])
             ->call('save')
             ->assertHasNoFormErrors()
@@ -87,6 +97,11 @@ class PasswordPolicySettingsTest extends TestCase
         $this->assertTrue($resolved['lockout_on_failed_logins']);
         $this->assertSame(3, $resolved['max_failed_login_attempts']);
         $this->assertSame(20, $resolved['login_lockout_minutes']);
+        $this->assertTrue($resolved['mfa_enabled']);
+        $this->assertTrue($resolved['mfa_required']);
+        $this->assertTrue($resolved['mfa_allow_app']);
+        $this->assertFalse($resolved['mfa_allow_email']);
+        $this->assertFalse($resolved['mfa_app_recoverable']);
 
         // Reject generated_password_length < min_length
         Livewire::actingAs($manager)

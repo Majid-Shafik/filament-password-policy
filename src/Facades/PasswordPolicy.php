@@ -30,6 +30,11 @@ use MajidShafik\FilamentPasswordPolicy\Services\PasswordPolicyService;
  * @method static array<string, mixed> resetPasswordByAdmin(\Illuminate\Contracts\Auth\Authenticatable $targetUser, \Illuminate\Contracts\Auth\Authenticatable $actor, string $newPlainPassword, ?\Illuminate\Http\Request $request = null, ?string $guard = null)
  * @method static array<string, mixed> resetPasswordViaBroker(\Illuminate\Contracts\Auth\Authenticatable $user, string $newPlainPassword, ?\Illuminate\Http\Request $request = null, ?string $guard = null)
  * @method static void forcePasswordChange(\Illuminate\Contracts\Auth\Authenticatable $targetUser, \Illuminate\Contracts\Auth\Authenticatable $actor)
+ * @method static list<\Filament\Auth\MultiFactor\Contracts\MultiFactorAuthenticationProvider> resolveActiveMfaProviders()
+ * @method static bool userHasTwoFactorEnabled(\Illuminate\Contracts\Auth\Authenticatable $user)
+ * @method static bool hasAnyTwoFactorCredentials(\Illuminate\Contracts\Auth\Authenticatable $user)
+ * @method static bool shouldForceTwoFactorSetup(\Illuminate\Contracts\Auth\Authenticatable $user, ?\Illuminate\Http\Request $request = null)
+ * @method static list<string> resetTwoFactorByAdmin(\Illuminate\Contracts\Auth\Authenticatable $targetUser, \Illuminate\Contracts\Auth\Authenticatable $actor)
  *
  * @see PasswordPolicyService
  */

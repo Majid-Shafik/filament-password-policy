@@ -2,6 +2,9 @@
 
 namespace MajidShafik\FilamentPasswordPolicy\Tests\Fixtures;
 
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\Email\Contracts\HasEmailAuthentication;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Panel;
 use Illuminate\Auth\Passwords\CanResetPassword;
@@ -9,11 +12,13 @@ use Illuminate\Contracts\Auth\CanResetPassword as CanResetPasswordContract;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use MajidShafik\FilamentPasswordPolicy\Concerns\HasPasswordPolicy;
+use MajidShafik\FilamentPasswordPolicy\Concerns\HasTwoFactorAuthentication;
 
-class User extends Authenticatable implements CanResetPasswordContract, FilamentUser
+class User extends Authenticatable implements CanResetPasswordContract, FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, HasEmailAuthentication
 {
     use CanResetPassword;
     use HasPasswordPolicy;
+    use HasTwoFactorAuthentication;
     use Notifiable;
 
     protected $table = 'users';
@@ -24,6 +29,9 @@ class User extends Authenticatable implements CanResetPasswordContract, Filament
         'password',
         'must_change_password',
         'password_changed_at',
+        'app_authentication_secret',
+        'app_authentication_recovery_codes',
+        'has_email_authentication',
         'is_external',
         'permissions',
         'role',
@@ -40,6 +48,9 @@ class User extends Authenticatable implements CanResetPasswordContract, Filament
             'password' => 'hashed',
             'must_change_password' => 'boolean',
             'password_changed_at' => 'datetime',
+            'app_authentication_secret' => 'encrypted',
+            'app_authentication_recovery_codes' => 'encrypted:array',
+            'has_email_authentication' => 'boolean',
             'is_external' => 'boolean',
             'permissions' => 'array',
         ];

@@ -11,7 +11,10 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use MajidShafik\FilamentPasswordPolicy\Http\Middleware\EnsurePasswordIsChanged;
 use MajidShafik\FilamentPasswordPolicy\Pages\ForcePasswordChangePage;
 use MajidShafik\FilamentPasswordPolicy\Pages\PasswordPolicySettingsPage;
+use MajidShafik\FilamentPasswordPolicy\Pages\TwoFactorSetupPage;
 use MajidShafik\FilamentPasswordPolicy\Services\PasswordPolicyService;
+use ReflectionProperty;
+use Throwable;
 use UnitEnum;
 
 class PasswordPolicyPlugin implements Plugin
@@ -24,11 +27,18 @@ class PasswordPolicyPlugin implements Plugin
 
     protected bool $enforceForcePasswordChange = true;
 
+    protected bool $manageTwoFactorAuthentication = true;
+
+    protected bool $registerTwoFactorSetupPage = true;
+
     /** @var class-string */
     protected string $settingsPageClass = PasswordPolicySettingsPage::class;
 
     /** @var class-string */
     protected string $forcePasswordChangePageClass = ForcePasswordChangePage::class;
+
+    /** @var class-string */
+    protected string $twoFactorSetupPageClass = TwoFactorSetupPage::class;
 
     protected ?Closure $canAccessCallback = null;
 
@@ -103,6 +113,35 @@ class PasswordPolicyPlugin implements Plugin
         $this->enforceForcePasswordChange = $enabled;
 
         return $this;
+    }
+
+    public function twoFactorAuthentication(bool $enabled = true): static
+    {
+        $this->manageTwoFactorAuthentication = $enabled;
+
+        return $this;
+    }
+
+    /**
+     * @param  class-string|null  $page
+     */
+    public function twoFactorSetupPage(?string $page = TwoFactorSetupPage::class, bool $enabled = true): static
+    {
+        $this->registerTwoFactorSetupPage = $enabled && $page !== null;
+
+        if ($page !== null) {
+            $this->twoFactorSetupPageClass = $page;
+        }
+
+        return $this;
+    }
+
+    /**
+     * @return class-string
+     */
+    public function getTwoFactorSetupPage(): string
+    {
+        return $this->twoFactorSetupPageClass;
     }
 
     public function canAccessSettings(Closure $callback): static
@@ -205,14 +244,36 @@ class PasswordPolicyPlugin implements Plugin
             $pages[] = $this->forcePasswordChangePageClass;
         }
 
+        if ($this->manageTwoFactorAuthentication && $this->registerTwoFactorSetupPage && config('filament-password-policy.two_factor.enabled', true)) {
+            $pages[] = $this->twoFactorSetupPageClass;
+        }
+
         if ($pages !== []) {
             $panel->pages($pages);
+        }
+
+        if ($this->manageTwoFactorAuthentication && config('filament-password-policy.two_factor.enabled', true) && ! $this->panelHasConfiguredMfa($panel)) {
+            $panel->multiFactorAuthentication(
+                static fn (): array => app(PasswordPolicyService::class)->resolveActiveMfaProviders(),
+            );
         }
 
         if ($this->enforceForcePasswordChange) {
             $panel->authMiddleware([
                 EnsurePasswordIsChanged::class,
             ], isPersistent: true);
+        }
+    }
+
+    protected function panelHasConfiguredMfa(Panel $panel): bool
+    {
+        try {
+            $prop = new ReflectionProperty($panel, 'multiFactorAuthenticationProviders');
+            $value = $prop->getValue($panel);
+
+            return ! empty($value);
+        } catch (Throwable) {
+            return false;
         }
     }
 

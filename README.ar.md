@@ -9,7 +9,7 @@
 
 باقة مستقلة وخفيفة وقابلة لإعادة الاستخدام لإدارة **سياسات كلمات المرور** مركزيًا في أنظمة **Filament 4/5** و**Laravel 12/13** من تطوير **Majid Shafik**، مع دعم كامل للغتين **العربية والإنجليزية** واتجاهي **RTL وLTR** وتعدد اللوحات والـ Guards واستثناء حسابات الهوية المركزية (SSO).
 
-> **النسخة الإنجليزية:** [README.md](README.md) | **دليل الربط التفاعلي بالعربية:** [docs/guide-ar.html](docs/guide-ar.html)
+> **النسخة الإنجليزية:** [README.md](README.md) | **دليل الربط التفاعلي بالعربية:** [docs/guide-ar.html](docs/guide-ar.html) | **خريطة البداية والنهاية للوظائف:** [docs/system-architecture-ar.md](docs/system-architecture-ar.md)
 
 ![Filament Password Policy Banner](https://raw.githubusercontent.com/Majid-Shafik/filament-password-policy/main/art/banner.png)
 
@@ -17,7 +17,7 @@
 
 ## المميزات الرئيسية
 
-- **صفحة إعدادات مركزية (`PasswordPolicySettingsPage`)**: إدارة 22 إعدادًا في 5 أقسام منظمة مع التخزين في قاعدة البيانات والكاش والتحديث التلقائي، والإظهار الشرطي، وزر استعادة الإعدادات الافتراضية مع رسالة تأكيد.
+- **صفحة إعدادات مركزية (`PasswordPolicySettingsPage`)**: إدارة 27 إعدادًا في 6 أقسام منظمة مع التخزين في قاعدة البيانات والكاش والتحديث التلقائي، والإظهار الشرطي، وزر استعادة الإعدادات الافتراضية مع رسالة تأكيد.
 - **مصدر موحد للتحقق والعمليات (`PasswordPolicy` / `PasswordPolicyService`)**: تطبيق القواعد على مستوى الخادم في واجهات Filament والملف الشخصي واستعادة كلمة المرور وواجهات API دون تكرار.
 - **مولد كلمات مرور آمن تشفيريًا (`PasswordGenerator`)**: يعتمد `random_int()` بطول افتراضي 20 حرفًا وينتج كلمات مرور قوية حتى عند تعطيل فرض القوة.
 - **مكون حقل موحد (`PasswordInput::make('password')`)**: يدعم الإظهار/الإخفاء، زر التوليد، زر النسخ، مؤشر قوة مرئي من 4 مقاطع مع قائمة الشروط، حقل التأكيد التلقائي، والحفاظ على كلمة المرور الحالية عند ترك الحقل فارغًا أثناء التعديل.
@@ -25,6 +25,7 @@
 - **إجراءات جاهزة للمدير (`ResetPasswordAction` و`ForcePasswordChangeAction`)**: دمج مباشر في `UserResource` الموجود مع تحقق خادمي من الصلاحيات.
 - **سجل كلمات المرور السابقة (اختياري)**: تخزين القيم المشفرة (Hash) فقط بالعدد المحدد وحذف السجلات الزائدة تلقائيًا.
 - **الحماية من محاولات الدخول الخاطئة (Login Lockout)**: تحديد عدد المحاولات الخاطئة المسموح بها ومدة المنع المؤقت (الافتراضي: 5 محاولات / 15 دقيقة) مع إشعار تنبيهي بعدد المحاولات المتبقية وتنبيه واضح عند الحظر، ويعمل مع Filament وLaravel Auth.
+- **المصادقة الثنائية الاختيارية والإجبارية (2FA / MFA)**: تفعيل/تعطيل المصادقة الثنائية من الإعدادات (تطبيق المصادقة QR + أكواد الاسترداد أو رمز البريد الإلكتروني)، مع خيار جعلها اختيارية من الملف الشخصي أو إجبارية عبر `TwoFactorSetupPage`، وزر للمشرف `ResetTwoFactorAction` لإعادة ضبط 2FA للمستخدمين.
 - **إنهاء الجلسات الأخرى**: دعم إنهاء الجلسات على `database` وبقية Drivers عبر Cache Watermark مع الحفاظ على الجلسة الحالية، وإلغاء رموز API Tokens عند توفرها.
 - **بدون اتصالات خارجية**: لا تستخدم الباكج `uncompromised()` أو أي خدمات خارجية لفحص كلمات المرور.
 
@@ -159,17 +160,42 @@ protected function afterCreate(): void
 
 وعند تعديل كلمة المرور في `EditUser` (إن وُجدت قيمة جديدة غير فارغة)، نفّذ `PasswordPolicy::resetPasswordByAdmin(...)` لتطبيق التاريخ والسجل والتغيير الإجباري وإنهاء الجلسات.
 
-### 2. إضافة إجراءات إعادة التعيين والإجبار في الجدول
+### 2. إضافة إجراءات إعادة التعيين والإجبار وإعادة ضبط 2FA في الجدول
 
 ```php
 use MajidShafik\FilamentPasswordPolicy\Actions\ForcePasswordChangeAction;
 use MajidShafik\FilamentPasswordPolicy\Actions\ResetPasswordAction;
+use MajidShafik\FilamentPasswordPolicy\Actions\ResetTwoFactorAction;
 
 ->recordActions([
     ResetPasswordAction::make(),
     ForcePasswordChangeAction::make(),
+    ResetTwoFactorAction::make(),
 ])
 ```
+
+---
+
+## المصادقة الثنائية الاختيارية والإجبارية (2FA / MFA)
+
+لتفعيل دعم المصادقة الثنائية في مشروعك، أضف واجهات Filament والسمة `HasTwoFactorAuthentication` إلى `App\Models\User` مع التأكد من تفعيل `->profile()` في لوحة Filament وتشغيل الـ Migrations:
+
+```php
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\Email\Contracts\HasEmailAuthentication;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use MajidShafik\FilamentPasswordPolicy\Concerns\HasPasswordPolicy;
+use MajidShafik\FilamentPasswordPolicy\Concerns\HasTwoFactorAuthentication;
+
+class User extends Authenticatable implements HasAppAuthentication, HasAppAuthenticationRecovery, HasEmailAuthentication
+{
+    use HasPasswordPolicy;
+    use HasTwoFactorAuthentication;
+}
+```
+
+بعد ذلك يستطيع مدير النظام من صفحة **سياسة كلمات المرور** تفعيل المصادقة الثنائية (اختيارية أو إجبارية على المستخدمين)، واختيار الطرق المسموحة (تطبيق المصادقة / البريد)، كما يستطيع المشرف إعادة ضبط 2FA لأي مستخدم عبر `ResetTwoFactorAction`.
 
 ---
 
@@ -215,8 +241,8 @@ $result = PasswordPolicy::changePassword($user, $validated['password'], $request
 
 - **تعدد اللوحات والـ Guards**: سجّل `PasswordPolicyPlugin::make()` في كل لوحة، ويمكنك تعطيل صفحة الإعدادات في اللوحات الثانوية عبر `->settingsPage(enabled: false)`.
 - **استثناء حسابات SSO**: عرّف دالة `usesExternalPassword(): bool` في `User` أو مرّر `->excludeExternalUsersUsing(fn ($user) => filled($user->central_user_id))`.
-- **Filament Shield**: تتحقق الباكج من الصلاحيات `manage_password_policy` و`reset_user_password` و`force_user_password_change` (أو بوابة `update` على المستخدم) بدون أسماء أدوار ثابتة.
-- **Activity Log**: استمع لأحداث Laravel السبعة (`PasswordSetOnUserCreated`, `UserPasswordChanged`, `AdminPasswordReset`, `ForcePasswordChangeEnabled`, `ForcePasswordChangeCompleted`, `PasswordPolicySettingsUpdated`, `LoginLockedOut`) — لا تحمل أي منها كلمات مرور أو قيم مشفرة.
+- **Filament Shield**: تتحقق الباكج من الصلاحيات `manage_password_policy` و`reset_user_password` و`force_user_password_change` و`reset_user_two_factor` (أو بوابة `update` على المستخدم) بدون أسماء أدوار ثابتة.
+- **Activity Log**: استمع لأحداث Laravel الثمانية (`PasswordSetOnUserCreated`, `UserPasswordChanged`, `AdminPasswordReset`, `ForcePasswordChangeEnabled`, `ForcePasswordChangeCompleted`, `PasswordPolicySettingsUpdated`, `LoginLockedOut`, `TwoFactorAuthenticationReset`) — لا تحمل أي منها كلمات مرور أو أسرارًا أو قيمًا مشفرة.
 
 ---
 
@@ -229,7 +255,7 @@ $result = PasswordPolicy::changePassword($user, $validated['password'], $request
 
 ---
 
-## جدول الإعدادات الـ 22 والقيم الافتراضية
+## جدول الإعدادات الـ 27 والقيم الافتراضية
 
 | الإعداد | المفتاح | القيمة الافتراضية |
 |---|---|---|
@@ -255,6 +281,11 @@ $result = PasswordPolicy::changePassword($user, $validated['password'], $request
 | منع تسجيل الدخول عند تكرار إدخال كلمة مرور خاطئة | `lockout_on_failed_logins` | `لا` (`false`) |
 | عدد المحاولات الخاطئة المسموح بها | `max_failed_login_attempts` | `5` |
 | مدة المنع بعد استنفاد المحاولات (بالدقائق) | `login_lockout_minutes` | `15` |
+| تفعيل المصادقة الثنائية (2FA) | `mfa_enabled` | `لا` (`false`) |
+| إجبار جميع المستخدمين على المصادقة الثنائية | `mfa_required` | `لا` (`false`) |
+| السماح بتطبيق المصادقة (TOTP / QR Code) | `mfa_allow_app` | `نعم` (`true`) |
+| السماح برمز التحقق عبر البريد الإلكتروني | `mfa_allow_email` | `نعم` (`true`) |
+| تفعيل أكواد الاسترداد الاحتياطية | `mfa_app_recoverable` | `نعم` (`true`) |
 
 ---
 

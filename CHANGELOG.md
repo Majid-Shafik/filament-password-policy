@@ -2,6 +2,16 @@
 
 All notable changes to `majid-shafik/filament-password-policy` will be documented in this file.
 
+## v1.2.0 - 2026-12-29
+
+### Added
+- **Optional & Enforced Two-Factor Authentication (2FA / MFA)**:
+  - Added 5 policy settings in `PasswordPolicySettingsPage`, `config/filament-password-policy.php`, and `PasswordPolicyService`: `mfa_enabled` (default `false`), `mfa_required` (default `false`), `mfa_allow_app`, `mfa_allow_email`, and `mfa_app_recoverable`.
+  - Added `HasTwoFactorAuthentication` trait and idempotent `add_two_factor_columns_to_users_table` migration stub supporting encrypted secrets/recovery codes and email OTP flags.
+  - Added `TwoFactorSetupPage` and runtime enforcement inside `EnsurePasswordIsChanged` so mandatory 2FA works dynamically from the database even with `route:cache`, while preserving forced-password-change priority and external SSO exemption.
+  - Added `ResetTwoFactorAction` for admins to clear a user's 2FA credentials, plus `TwoFactorAuthenticationReset` event and `reset_user_two_factor` permission.
+  - Added architecture & trace diagram documentation in `docs/system-architecture-ar.md`.
+
 ## v1.1.2 - 2026-12-27
 
 ### Fixed

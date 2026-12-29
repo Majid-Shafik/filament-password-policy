@@ -6,6 +6,12 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
 use DateTimeInterface;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\Contracts\MultiFactorAuthenticationProvider;
+use Filament\Auth\MultiFactor\Email\Contracts\HasEmailAuthentication;
+use Filament\Auth\MultiFactor\Email\EmailAuthentication;
 use Filament\Notifications\Notification;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\SessionGuard;
@@ -31,6 +37,7 @@ use MajidShafik\FilamentPasswordPolicy\Events\ForcePasswordChangeEnabled;
 use MajidShafik\FilamentPasswordPolicy\Events\LoginLockedOut;
 use MajidShafik\FilamentPasswordPolicy\Events\PasswordPolicySettingsUpdated;
 use MajidShafik\FilamentPasswordPolicy\Events\PasswordSetOnUserCreated;
+use MajidShafik\FilamentPasswordPolicy\Events\TwoFactorAuthenticationReset;
 use MajidShafik\FilamentPasswordPolicy\Events\UserPasswordChanged;
 use MajidShafik\FilamentPasswordPolicy\Models\PasswordHistory;
 use MajidShafik\FilamentPasswordPolicy\Models\PasswordPolicySetting;
@@ -51,7 +58,7 @@ class PasswordPolicyService
     ) {}
 
     /**
-     * Default values for all 22 password policy settings.
+     * Default values for all 27 password policy settings.
      *
      * @return array<string, int|bool>
      */
@@ -82,6 +89,11 @@ class PasswordPolicyService
             'lockout_on_failed_logins' => (bool) ($configured['lockout_on_failed_logins'] ?? false),
             'max_failed_login_attempts' => (int) ($configured['max_failed_login_attempts'] ?? 5),
             'login_lockout_minutes' => (int) ($configured['login_lockout_minutes'] ?? 15),
+            'mfa_enabled' => (bool) ($configured['mfa_enabled'] ?? false),
+            'mfa_required' => (bool) ($configured['mfa_required'] ?? false),
+            'mfa_allow_app' => (bool) ($configured['mfa_allow_app'] ?? true),
+            'mfa_allow_email' => (bool) ($configured['mfa_allow_email'] ?? true),
+            'mfa_app_recoverable' => (bool) ($configured['mfa_app_recoverable'] ?? true),
         ];
     }
 
@@ -175,6 +187,11 @@ class PasswordPolicyService
             'lockout_on_failed_logins' => (bool) ($input['lockout_on_failed_logins'] ?? $defaults['lockout_on_failed_logins']),
             'max_failed_login_attempts' => $maxFailedLogins,
             'login_lockout_minutes' => $lockoutMinutes,
+            'mfa_enabled' => (bool) ($input['mfa_enabled'] ?? $defaults['mfa_enabled']),
+            'mfa_required' => (bool) ($input['mfa_required'] ?? $defaults['mfa_required']),
+            'mfa_allow_app' => (bool) ($input['mfa_allow_app'] ?? $defaults['mfa_allow_app']),
+            'mfa_allow_email' => (bool) ($input['mfa_allow_email'] ?? $defaults['mfa_allow_email']),
+            'mfa_app_recoverable' => (bool) ($input['mfa_app_recoverable'] ?? $defaults['mfa_app_recoverable']),
         ];
     }
 
@@ -196,6 +213,10 @@ class PasswordPolicyService
 
         $normalized = $this->normalizeSettings($input);
 
+        if ($normalized['mfa_enabled']) {
+            $this->validateMfaConfiguration($normalized);
+        }
+
         $record = PasswordPolicySetting::query()->first() ?? new PasswordPolicySetting;
         $record->fill([
             'settings' => $normalized,
@@ -216,6 +237,8 @@ class PasswordPolicyService
             'lockout_on_failed_logins' => $normalized['lockout_on_failed_logins'],
             'max_failed_login_attempts' => $normalized['max_failed_login_attempts'],
             'login_lockout_minutes' => $normalized['login_lockout_minutes'],
+            'mfa_enabled' => $normalized['mfa_enabled'],
+            'mfa_required' => $normalized['mfa_required'],
             'prevent_password_reuse' => $normalized['prevent_password_reuse'],
         ]);
 
@@ -1323,6 +1346,275 @@ class PasswordPolicyService
         }
 
         $this->logEvent('force_password_change_enabled', $targetUser, $actor);
+    }
+
+    /**
+     * @return list<MultiFactorAuthenticationProvider>
+     */
+    public function resolveActiveMfaProviders(): array
+    {
+        if (! config('filament-password-policy.two_factor.enabled', true)) {
+            return [];
+        }
+
+        $settings = $this->settings();
+        if (! ($settings['mfa_enabled'] ?? false)) {
+            return [];
+        }
+
+        $userModelClass = $this->resolveUserModelClass();
+        $userInstance = $userModelClass !== null ? new $userModelClass : null;
+        $providers = [];
+
+        if (
+            ($settings['mfa_allow_app'] ?? true)
+            && ($userModelClass === null || is_a($userModelClass, HasAppAuthentication::class, true))
+            && (! $userInstance instanceof Model || $this->hasUserColumn($userInstance, $this->mfaAppSecretColumn()))
+        ) {
+            $appAuth = AppAuthentication::make();
+
+            if (
+                ($settings['mfa_app_recoverable'] ?? true)
+                && ($userModelClass === null || is_a($userModelClass, HasAppAuthenticationRecovery::class, true))
+                && (! $userInstance instanceof Model || $this->hasUserColumn($userInstance, $this->mfaRecoveryCodesColumn()))
+            ) {
+                $appAuth->recoverable();
+            }
+
+            $providers[] = $appAuth;
+        }
+
+        if (
+            ($settings['mfa_allow_email'] ?? true)
+            && ($userModelClass === null || is_a($userModelClass, HasEmailAuthentication::class, true))
+            && (! $userInstance instanceof Model || $this->hasUserColumn($userInstance, $this->mfaEmailEnabledColumn()))
+        ) {
+            $providers[] = EmailAuthentication::make();
+        }
+
+        return $providers;
+    }
+
+    public function userHasTwoFactorEnabled(Authenticatable $user): bool
+    {
+        foreach ($this->resolveActiveMfaProviders() as $provider) {
+            try {
+                if ($provider->isEnabled($user)) {
+                    return true;
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        return false;
+    }
+
+    public function hasAnyTwoFactorCredentials(Authenticatable $user): bool
+    {
+        if ($user instanceof HasAppAuthentication && filled($user->getAppAuthenticationSecret())) {
+            return true;
+        }
+
+        if ($user instanceof HasEmailAuthentication && $user->hasEmailAuthentication()) {
+            return true;
+        }
+
+        if ($user instanceof Model) {
+            $secretCol = $this->mfaAppSecretColumn();
+            if ($this->hasUserColumn($user, $secretCol) && filled($user->getAttribute($secretCol))) {
+                return true;
+            }
+
+            $emailCol = $this->mfaEmailEnabledColumn();
+            if ($this->hasUserColumn($user, $emailCol) && (bool) $user->getAttribute($emailCol)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function shouldForceTwoFactorSetup(Authenticatable $user, ?Request $request = null): bool
+    {
+        if (! config('filament-password-policy.two_factor.enabled', true)) {
+            return false;
+        }
+
+        $settings = $this->settings();
+        if (! ($settings['mfa_enabled'] ?? false) || ! ($settings['mfa_required'] ?? false)) {
+            return false;
+        }
+
+        if ($this->usesExternalPassword($user, $request)) {
+            return false;
+        }
+
+        if ($this->resolveActiveMfaProviders() === []) {
+            return false;
+        }
+
+        return ! $this->userHasTwoFactorEnabled($user);
+    }
+
+    public function canResetUserTwoFactor(?Authenticatable $actor, Authenticatable $targetUser): bool
+    {
+        if (! $actor instanceof Authenticatable) {
+            return false;
+        }
+
+        if ($this->matchesSuperAdminRole($actor)) {
+            return true;
+        }
+
+        $permission = (string) config('filament-password-policy.authorization.reset_two_factor_permission', 'reset_user_two_factor');
+
+        if ($this->checkPermission($actor, $permission)) {
+            return true;
+        }
+
+        return $this->canResetUserPassword($actor, $targetUser);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function resetTwoFactorByAdmin(Authenticatable $targetUser, Authenticatable $actor): array
+    {
+        if (! $this->canResetUserTwoFactor($actor, $targetUser)) {
+            throw new AuthorizationException(__('filament-password-policy::password-policy.validation.unauthorized'));
+        }
+
+        $cleared = [];
+        $secretCol = $this->mfaAppSecretColumn();
+        $recoveryCol = $this->mfaRecoveryCodesColumn();
+        $emailCol = $this->mfaEmailEnabledColumn();
+
+        if ($targetUser instanceof HasAppAuthentication) {
+            if (filled($targetUser->getAppAuthenticationSecret())) {
+                $cleared[] = 'app';
+            }
+            if (! $targetUser instanceof Model || $this->hasUserColumn($targetUser, $secretCol)) {
+                $targetUser->saveAppAuthenticationSecret(null);
+            }
+        } elseif ($targetUser instanceof Model && $this->hasUserColumn($targetUser, $secretCol)) {
+            if (filled($targetUser->getAttribute($secretCol))) {
+                $cleared[] = 'app';
+            }
+            $targetUser->forceFill([$secretCol => null])->save();
+        }
+
+        if ($targetUser instanceof HasAppAuthenticationRecovery) {
+            if (! $targetUser instanceof Model || $this->hasUserColumn($targetUser, $recoveryCol)) {
+                $targetUser->saveAppAuthenticationRecoveryCodes(null);
+            }
+        } elseif ($targetUser instanceof Model && $this->hasUserColumn($targetUser, $recoveryCol)) {
+            $targetUser->forceFill([$recoveryCol => null])->save();
+        }
+
+        if ($targetUser instanceof HasEmailAuthentication) {
+            if ($targetUser->hasEmailAuthentication()) {
+                $cleared[] = 'email_code';
+            }
+            if (! $targetUser instanceof Model || $this->hasUserColumn($targetUser, $emailCol)) {
+                $targetUser->toggleEmailAuthentication(false);
+            }
+        } elseif ($targetUser instanceof Model && $this->hasUserColumn($targetUser, $emailCol)) {
+            if ((bool) $targetUser->getAttribute($emailCol)) {
+                $cleared[] = 'email_code';
+            }
+            $targetUser->forceFill([$emailCol => false])->save();
+        }
+
+        $cleared = array_values(array_unique($cleared));
+
+        if ($this->get('log_password_events', true)) {
+            TwoFactorAuthenticationReset::dispatch($targetUser, $actor, $cleared, now());
+        }
+
+        $this->logEvent('two_factor_reset_by_admin', $targetUser, $actor, 'success', [
+            'cleared_providers' => $cleared,
+        ]);
+
+        return $cleared;
+    }
+
+    /**
+     * @param  array<string, mixed>  $normalized
+     */
+    protected function validateMfaConfiguration(array $normalized): void
+    {
+        $allowApp = (bool) ($normalized['mfa_allow_app'] ?? false);
+        $allowEmail = (bool) ($normalized['mfa_allow_email'] ?? false);
+
+        if (! $allowApp && ! $allowEmail) {
+            throw ValidationException::withMessages([
+                'data.mfa_allow_app' => $this->trans('validation.mfa_no_method_selected'),
+            ]);
+        }
+
+        $userModelClass = $this->resolveUserModelClass();
+        if ($userModelClass === null) {
+            return;
+        }
+
+        $userInstance = new $userModelClass;
+
+        if ($allowApp) {
+            if (! is_a($userModelClass, HasAppAuthentication::class, true)) {
+                throw ValidationException::withMessages([
+                    'data.mfa_enabled' => $this->trans('validation.mfa_user_model_not_ready', ['model' => $userModelClass]),
+                ]);
+            }
+
+            if ($userInstance instanceof Model && ! $this->hasUserColumn($userInstance, $this->mfaAppSecretColumn())) {
+                throw ValidationException::withMessages([
+                    'data.mfa_enabled' => $this->trans('validation.mfa_columns_missing'),
+                ]);
+            }
+        }
+
+        if ($allowEmail) {
+            if (! is_a($userModelClass, HasEmailAuthentication::class, true)) {
+                throw ValidationException::withMessages([
+                    'data.mfa_enabled' => $this->trans('validation.mfa_user_model_not_ready', ['model' => $userModelClass]),
+                ]);
+            }
+
+            if ($userInstance instanceof Model && ! $this->hasUserColumn($userInstance, $this->mfaEmailEnabledColumn())) {
+                throw ValidationException::withMessages([
+                    'data.mfa_enabled' => $this->trans('validation.mfa_columns_missing'),
+                ]);
+            }
+        }
+    }
+
+    protected function resolveUserModelClass(): ?string
+    {
+        $configured = config('filament-password-policy.user_model');
+        if (is_string($configured) && $configured !== '' && class_exists($configured)) {
+            return $configured;
+        }
+
+        $guard = $this->resolveGuardName();
+        $provider = config("auth.guards.{$guard}.provider", 'users');
+        $model = config("auth.providers.{$provider}.model");
+
+        return is_string($model) && $model !== '' && class_exists($model) ? $model : null;
+    }
+
+    protected function mfaAppSecretColumn(): string
+    {
+        return (string) config('filament-password-policy.user_columns.app_authentication_secret', 'app_authentication_secret');
+    }
+
+    protected function mfaRecoveryCodesColumn(): string
+    {
+        return (string) config('filament-password-policy.user_columns.app_authentication_recovery_codes', 'app_authentication_recovery_codes');
+    }
+
+    protected function mfaEmailEnabledColumn(): string
+    {
+        return (string) config('filament-password-policy.user_columns.has_email_authentication', 'has_email_authentication');
     }
 
     /**

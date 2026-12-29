@@ -43,6 +43,9 @@ return [
     'user_columns' => [
         'must_change_password' => 'must_change_password',
         'password_changed_at' => 'password_changed_at',
+        'app_authentication_secret' => 'app_authentication_secret',
+        'app_authentication_recovery_codes' => 'app_authentication_recovery_codes',
+        'has_email_authentication' => 'has_email_authentication',
     ],
 
     /*
@@ -70,6 +73,7 @@ return [
         'manage_settings_permission' => 'manage_password_policy',
         'reset_password_permission' => 'reset_user_password',
         'force_change_permission' => 'force_user_password_change',
+        'reset_two_factor_permission' => 'reset_user_two_factor',
         'super_admin_role' => null,
     ],
 
@@ -144,6 +148,16 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Two-Factor Authentication (2FA / MFA)
+    |--------------------------------------------------------------------------
+    */
+    'two_factor' => [
+        'enabled' => true,
+        'setup_slug' => 'two-factor-setup',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Default Password Policy Settings
     |--------------------------------------------------------------------------
     */
@@ -170,5 +184,10 @@ return [
         'lockout_on_failed_logins' => false,
         'max_failed_login_attempts' => 5,
         'login_lockout_minutes' => 15,
+        'mfa_enabled' => false,
+        'mfa_required' => false,
+        'mfa_allow_app' => true,
+        'mfa_allow_email' => true,
+        'mfa_app_recoverable' => true,
     ],
 ];

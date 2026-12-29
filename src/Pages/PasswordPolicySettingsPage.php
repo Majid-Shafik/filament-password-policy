@@ -314,6 +314,35 @@ class PasswordPolicySettingsPage extends Page
                             ->visible(static fn (Get $get): bool => (bool) $get('lockout_on_failed_logins')),
                     ])
                     ->columns(2),
+
+                Section::make(__('filament-password-policy::password-policy.settings.groups.two_factor.title'))
+                    ->description(__('filament-password-policy::password-policy.settings.groups.two_factor.description'))
+                    ->icon(Heroicon::OutlinedDevicePhoneMobile)
+                    ->schema([
+                        Toggle::make('mfa_enabled')
+                            ->label(__('filament-password-policy::password-policy.settings.fields.mfa_enabled.label'))
+                            ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_enabled.helper'))
+                            ->live()
+                            ->columnSpanFull(),
+                        Toggle::make('mfa_required')
+                            ->label(__('filament-password-policy::password-policy.settings.fields.mfa_required.label'))
+                            ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_required.helper'))
+                            ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled')),
+                        Toggle::make('mfa_allow_email')
+                            ->label(__('filament-password-policy::password-policy.settings.fields.mfa_allow_email.label'))
+                            ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_allow_email.helper'))
+                            ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled')),
+                        Toggle::make('mfa_allow_app')
+                            ->label(__('filament-password-policy::password-policy.settings.fields.mfa_allow_app.label'))
+                            ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_allow_app.helper'))
+                            ->live()
+                            ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled')),
+                        Toggle::make('mfa_app_recoverable')
+                            ->label(__('filament-password-policy::password-policy.settings.fields.mfa_app_recoverable.label'))
+                            ->helperText(__('filament-password-policy::password-policy.settings.fields.mfa_app_recoverable.helper'))
+                            ->visible(static fn (Get $get): bool => (bool) $get('mfa_enabled') && (bool) $get('mfa_allow_app')),
+                    ])
+                    ->columns(2),
             ])
             ->statePath('data');
     }

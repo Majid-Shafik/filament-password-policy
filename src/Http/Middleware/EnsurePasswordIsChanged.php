@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Mechanisms\ComponentRegistry;
 use MajidShafik\FilamentPasswordPolicy\Pages\ForcePasswordChangePage;
+use MajidShafik\FilamentPasswordPolicy\Pages\TwoFactorSetupPage;
 use MajidShafik\FilamentPasswordPolicy\PasswordPolicyPlugin;
 use MajidShafik\FilamentPasswordPolicy\Services\PasswordPolicyService;
 use Symfony\Component\HttpFoundation\Response;
@@ -53,35 +54,81 @@ class EnsurePasswordIsChanged
             return redirect()->to($this->resolveLoginUrl());
         }
 
-        if (! $this->passwordPolicy->shouldForcePasswordChange($user, $request)) {
-            return $next($request);
+        if ($this->passwordPolicy->shouldForcePasswordChange($user, $request)) {
+            $forcePageClass = $this->resolveForceChangePageClass();
+            $panelId = $this->resolvePanelId();
+            $forceUrl = $this->resolvePageUrl(
+                $forcePageClass,
+                $panelId,
+                (string) config('filament-password-policy.force_change.slug', 'force-password-change'),
+            );
+
+            return $this->enforceRequiredPage(
+                $request,
+                $next,
+                $forcePageClass,
+                $panelId,
+                $forceUrl,
+                [
+                    'message' => __('filament-password-policy::password-policy.force_change.api_blocked'),
+                    'must_change_password' => true,
+                ],
+            );
         }
 
-        $forcePageClass = $this->resolveForceChangePageClass();
-        $panelId = $this->resolvePanelId();
-        $forceUrl = $this->resolveForceChangeUrl($forcePageClass, $panelId);
-        $forcePath = trim((string) (parse_url($forceUrl, PHP_URL_PATH) ?: ''), '/');
+        if ($this->passwordPolicy->shouldForceTwoFactorSetup($user, $request)) {
+            $setupPageClass = $this->resolveTwoFactorSetupPageClass();
+            $panelId = $this->resolvePanelId();
+            $setupUrl = $this->resolvePageUrl(
+                $setupPageClass,
+                $panelId,
+                (string) config('filament-password-policy.two_factor.setup_slug', 'two-factor-setup'),
+            );
 
-        if ($this->isAllowedRoute($request, $forcePath, $forcePageClass, $panelId)) {
+            return $this->enforceRequiredPage(
+                $request,
+                $next,
+                $setupPageClass,
+                $panelId,
+                $setupUrl,
+                [
+                    'message' => __('filament-password-policy::password-policy.two_factor.api_blocked'),
+                    'two_factor_setup_required' => true,
+                ],
+            );
+        }
+
+        return $next($request);
+    }
+
+    /**
+     * @param  class-string  $pageClass
+     * @param  array<string, mixed>  $apiPayload
+     */
+    protected function enforceRequiredPage(
+        Request $request,
+        Closure $next,
+        string $pageClass,
+        ?string $panelId,
+        string $targetUrl,
+        array $apiPayload,
+    ): Response {
+        $targetPath = trim((string) (parse_url($targetUrl, PHP_URL_PATH) ?: ''), '/');
+
+        if ($this->isAllowedRoute($request, $targetPath, $pageClass, $panelId)) {
             return $next($request);
         }
 
         if ($this->isLivewireUpdateRequest($request)) {
-            if ($this->isAllowedLivewireUpdate($request, $forcePageClass)) {
+            if ($this->isAllowedLivewireUpdate($request, $pageClass)) {
                 return $next($request);
             }
 
-            return response()->json([
-                'message' => __('filament-password-policy::password-policy.force_change.api_blocked'),
-                'must_change_password' => true,
-            ], 403);
+            return response()->json($apiPayload, 403);
         }
 
         if ($request->expectsJson() || $request->is('api/*')) {
-            return response()->json([
-                'message' => __('filament-password-policy::password-policy.force_change.api_blocked'),
-                'must_change_password' => true,
-            ], 403);
+            return response()->json($apiPayload, 403);
         }
 
         if ($request->isMethod('get') && $request->hasSession()) {
@@ -94,7 +141,7 @@ class EnsurePasswordIsChanged
             }
         }
 
-        return redirect()->to($forceUrl);
+        return redirect()->to($targetUrl);
     }
 
     protected function shouldTerminateSessionByWatermark(Request $request, Authenticatable $user): bool
@@ -206,7 +253,7 @@ class EnsurePasswordIsChanged
         return $request->hasHeader('X-Livewire') || $request->routeIs('*livewire.update');
     }
 
-    protected function isAllowedLivewireUpdate(Request $request, string $forcePageClass): bool
+    protected function isAllowedLivewireUpdate(Request $request, string $targetPageClass): bool
     {
         $components = $request->input('components');
         if (! is_array($components) || $components === []) {
@@ -214,8 +261,9 @@ class EnsurePasswordIsChanged
         }
 
         $allowedClasses = array_values(array_unique([
-            $forcePageClass,
+            $targetPageClass,
             ForcePasswordChangePage::class,
+            TwoFactorSetupPage::class,
             Notifications::class,
         ]));
 
@@ -327,16 +375,35 @@ class EnsurePasswordIsChanged
         return ForcePasswordChangePage::class;
     }
 
-    protected function resolveForceChangeUrl(string $forcePageClass, ?string $panelId): string
+    /**
+     * @return class-string
+     */
+    protected function resolveTwoFactorSetupPageClass(): string
     {
         try {
-            if (method_exists($forcePageClass, 'getUrl')) {
-                return $forcePageClass::getUrl(panel: $panelId);
+            $panel = Filament::getCurrentPanel();
+            if ($panel !== null && $panel->hasPlugin(PasswordPolicyPlugin::ID)) {
+                $plugin = $panel->getPlugin(PasswordPolicyPlugin::ID);
+                if ($plugin instanceof PasswordPolicyPlugin) {
+                    return $plugin->getTwoFactorSetupPage();
+                }
             }
         } catch (Throwable) {
         }
 
-        $slug = trim((string) config('filament-password-policy.force_change.slug', 'force-password-change'), '/');
+        return TwoFactorSetupPage::class;
+    }
+
+    protected function resolvePageUrl(string $pageClass, ?string $panelId, string $defaultSlug): string
+    {
+        try {
+            if (method_exists($pageClass, 'getUrl')) {
+                return $pageClass::getUrl(panel: $panelId);
+            }
+        } catch (Throwable) {
+        }
+
+        $slug = trim($defaultSlug, '/');
 
         return url('/'.($panelId ? trim($panelId, '/').'/' : '').$slug);
     }

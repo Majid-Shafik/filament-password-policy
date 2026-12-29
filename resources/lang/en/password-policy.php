@@ -31,6 +31,10 @@ return [
                 'title' => 'Login Lockout & Brute-Force Protection',
                 'description' => 'Limit consecutive wrong password attempts and temporarily block login with clear user alerts.',
             ],
+            'two_factor' => [
+                'title' => 'Two-Factor Authentication (2FA / MFA)',
+                'description' => 'Optionally enable system-wide two-factor authentication, require setup for users, and choose allowed verification methods.',
+            ],
         ],
         'fields' => [
             'min_length' => [
@@ -121,6 +125,26 @@ return [
                 'label' => 'Lockout duration (minutes)',
                 'helper' => 'How many minutes the user is blocked from trying to log in again after exhausting allowed attempts (default: 15).',
             ],
+            'mfa_enabled' => [
+                'label' => 'Enable two-factor authentication (2FA)',
+                'helper' => 'Allow users to protect their accounts with an authenticator app or email verification code.',
+            ],
+            'mfa_required' => [
+                'label' => 'Require two-factor authentication for all users',
+                'helper' => 'Force local-account users to set up at least one 2FA method before accessing the system (external SSO accounts are exempt).',
+            ],
+            'mfa_allow_app' => [
+                'label' => 'Allow Authenticator App (TOTP / QR Code)',
+                'helper' => 'Allow users to pair authenticator apps such as Google Authenticator or Authy.',
+            ],
+            'mfa_app_recoverable' => [
+                'label' => 'Enable 2FA recovery codes',
+                'helper' => 'Generate one-time recovery codes when a user sets up an authenticator app.',
+            ],
+            'mfa_allow_email' => [
+                'label' => 'Allow Email verification code (OTP)',
+                'helper' => 'Allow users to receive a one-time verification code via email on sign-in.',
+            ],
         ],
     ],
     'fields' => [
@@ -165,6 +189,9 @@ return [
         'cannot_reuse_history' => 'You cannot reuse any of your last :count previous passwords.',
         'external_account_blocked' => 'This account is managed by an external identity provider and cannot be forced to change a local password.',
         'unauthorized' => 'You are not authorized to perform this action.',
+        'mfa_no_method_selected' => 'At least one two-factor authentication method (Authenticator App or Email) must be enabled.',
+        'mfa_user_model_not_ready' => 'The User model (:model) is not configured for two-factor authentication yet. Implement Filament\'s HasAppAuthentication / HasEmailAuthentication interfaces (or add the HasTwoFactorAuthentication trait) and run the 2FA migration.',
+        'mfa_columns_missing' => 'Two-factor authentication database columns are missing on the users table. Run `php artisan vendor:publish --tag=filament-password-policy-migrations` and `php artisan migrate` first.',
     ],
     'force_change' => [
         'title' => 'Mandatory Password Change',
@@ -184,6 +211,18 @@ return [
         'force_change_heading' => 'Force User to Change Password',
         'force_change_description' => 'The user will be required to change their password on next login or request without modifying their current password.',
         'force_change_success' => 'Mandatory password change flag enabled for this user.',
+        'reset_two_factor' => 'Reset 2FA',
+        'reset_two_factor_heading' => 'Reset User Two-Factor Authentication',
+        'reset_two_factor_description' => 'Disable and clear all two-factor authentication secrets, recovery codes, and email 2FA settings for this user so they can regain access and re-enroll.',
+        'reset_two_factor_success' => 'Two-factor authentication has been reset for this user.',
+    ],
+    'two_factor' => [
+        'title' => 'Two-Factor Authentication Setup',
+        'heading' => 'Two-Factor Authentication Required',
+        'subheading' => 'Your organization requires two-factor authentication. Set up at least one verification method below before accessing the rest of the system.',
+        'continue' => 'Continue to Dashboard',
+        'logout' => 'Log Out',
+        'api_blocked' => 'You must complete two-factor authentication setup before accessing this resource.',
     ],
     'login_lockout' => [
         'warning_title' => 'Invalid password attempt',
